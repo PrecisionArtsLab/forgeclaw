@@ -1,11 +1,12 @@
 # ForgeClaw
 
-ForgeClaw is a VM-first visual automation bridge for supervised agent workflows.
-It gives an agent a bounded way to observe a screen, plan a single action, act,
-verify the result, and write evidence for human review.
+ForgeClaw is a bounded visual automation bridge for supervised agent workflows.
+It gives an agent a controlled way to observe a screen, plan a single action,
+act, verify the result, and write evidence for human review.
 
-ForgeClaw can also operate on a native desktop when explicitly enabled, but
-native mode is elevated risk and is disabled by default.
+ForgeClaw supports native desktop, VM guest, and contract-only execution
+surfaces. The package is designed for supervised automation rather than blind
+background control.
 
 Suggested first release: `v0.1.0-alpha`.
 
@@ -13,7 +14,7 @@ Suggested first release: `v0.1.0-alpha`.
 
 ForgeClaw helps agents work inside controlled visual environments:
 
-- observe a VM desktop or approved native desktop window
+- observe native desktop or VM guest state
 - capture screenshots and OCR-visible text
 - run one bounded browser, IDE, keyboard, mouse, or command action
 - verify the result against expected state
@@ -25,17 +26,17 @@ for supervised automation, smoke tests, visual workflows, and agent research.
 
 ## Safety Model
 
-ForgeClaw is VM-first by design.
+ForgeClaw uses explicit execution surfaces and fails closed when it cannot
+prove the target surface.
 
-Default behavior:
+Safety boundaries:
 
-- `surface=vm_guest`
-- `guest_only=true`
-- `host_input=false`
-- native desktop control blocked
-- unknown surface blocked
+- unknown surfaces are blocked
+- native desktop control is elevated risk and requires explicit approval
+- contract-only mode is available for no-mutation tests and demos
+- every run should produce enough evidence for review
 
-ForgeClaw fails closed when it cannot prove the execution surface.
+ForgeClaw does not assume that visual inference is perfect.
 
 ## Execution Surfaces
 
@@ -43,8 +44,8 @@ ForgeClaw uses explicit execution surfaces:
 
 | Surface | Meaning | Default Risk |
 | --- | --- | --- |
-| `vm_guest` | controlled VM guest input path | controlled |
 | `native` | host desktop input path | elevated |
+| `vm_guest` | controlled VM guest input path | controlled |
 | `contract_only` | no-mutating dry run/test mode | none |
 | `unknown` | untrusted or unrecognized surface | blocked |
 
@@ -52,7 +53,7 @@ Every run should write the active surface into its metadata and report.
 
 ## Native Desktop Mode
 
-Native desktop mode exists for workflows that cannot practically run in a VM:
+Native desktop mode exists for workflows that need the real host environment:
 
 - testing installed desktop applications
 - validating OS-specific workflows
@@ -92,6 +93,16 @@ Native mode runtime proof:
 }
 ```
 
+## VM Guest Mode
+
+VM guest mode is useful when you want isolation between the automation target
+and the host machine:
+
+- browser automation inside a controlled guest
+- app walkthroughs that should not touch the host desktop
+- visual testing against a disposable environment
+- recovery flows where guest transport can be reset independently
+
 ## Quick Start
 
 Install test dependencies in your environment, then run the focused safety
@@ -123,11 +134,12 @@ py -3 tools\forgeclaw_public_release_audit.py
 
 Good public examples:
 
+- inspect a native desktop application with explicit approval
+- click a visible desktop UI element and verify the result
 - open a VM browser to a test URL
 - capture a VM screenshot
 - OCR visible text from a screenshot
-- click a visible VM UI element
-- open VS Code inside a VM
+- open VS Code or another desktop tool under supervision
 - verify that a page or prompt changed
 - classify a target-not-ready failure
 
@@ -193,7 +205,7 @@ Keep out of the public repo:
 
 ## Security Notes
 
-- Use a VM or disposable environment by default.
+- Use the surface that matches the job and risk level.
 - Do not store credentials in the repo.
 - Do not enter credentials through automation.
 - Capture evidence before acting.
@@ -208,8 +220,7 @@ Keep out of the public repo:
 - Some VM transports require a compatible control service.
 - Visual targeting can be wrong and must be verified.
 - OCR can miss or misread text.
-- The current source still lives inside a larger internal repo and needs a final
-  extraction pass before publishing as a clean standalone GitHub repository.
+- Some modules still carry compatibility paths for older internal integrations.
 
 ## Relationship To Precision Arts Lab
 

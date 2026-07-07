@@ -29,7 +29,7 @@ def test_forgeclaw_public_release_audit_has_required_public_artifacts():
 def test_forgeclaw_public_readme_documents_native_and_vm_modes():
     readme = (ROOT / "src" / "forgeclaw" / "PUBLIC_README.md").read_text(encoding="utf-8")
 
-    assert "ForgeClaw is a VM-first visual automation bridge" in readme
+    assert "ForgeClaw is a bounded visual automation bridge" in readme
     assert "FORGECLAW_SURFACE" in readme
     assert "FORGECLAW_ALLOW_NATIVE" in readme
     assert "native_desktop_blocked" in readme

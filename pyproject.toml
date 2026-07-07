@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "forgeclaw"
 version = "0.1.0a0"
-description = "VM-first visual automation bridge for supervised agent workflows."
+description = "Bounded visual automation bridge for supervised agent workflows across desktop and VM surfaces."
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{ name = "Precision Arts Lab" }]
