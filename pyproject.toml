@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "forgeclaw"
+version = "0.1.0a0"
+description = "VM-first visual automation bridge for supervised agent workflows."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Precision Arts Lab" }]
+license = { text = "MIT" }
+dependencies = ["requests>=2.31"]
+
+[project.optional-dependencies]
+vision = ["Pillow>=10", "mss>=9", "pytesseract>=0.3"]
+test = ["pytest>=8"]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["forgeclaw*"]
