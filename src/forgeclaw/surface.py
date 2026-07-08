@@ -1,7 +1,8 @@
 """ForgeClaw execution-surface contract.
 
-ForgeClaw supports native desktop, VM guest, and contract-only surfaces.
-Native desktop control is elevated risk and must remain explicit and auditable.
+ForgeClaw supports both VM and native desktop control through explicit surface
+selection. Native desktop control remains an elevated-risk mode, but it must be
+explicit and auditable.
 """
 
 from __future__ import annotations

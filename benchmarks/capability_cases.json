@@ -1,0 +1,38 @@
+[
+  {
+    "case_id": "browser_artifact_contract",
+    "category": "browser",
+    "points": 20,
+    "claim": "web_agent_task emits policy-bounded browser evidence"
+  },
+  {
+    "case_id": "vm_surface_contract",
+    "category": "surface",
+    "points": 15,
+    "claim": "VM guest surface is the controlled default"
+  },
+  {
+    "case_id": "native_blocked_contract",
+    "category": "surface",
+    "points": 15,
+    "claim": "native desktop control fails closed without explicit unlock"
+  },
+  {
+    "case_id": "screen_parser_contract",
+    "category": "vision",
+    "points": 20,
+    "claim": "screen parsing normalizes OCR/layout evidence into scored elements"
+  },
+  {
+    "case_id": "record_replay_contract",
+    "category": "replay",
+    "points": 20,
+    "claim": "replay validates anchors and executes through bounded act records"
+  },
+  {
+    "case_id": "hardware_degrade_contract",
+    "category": "hardware",
+    "points": 10,
+    "claim": "hardware detection supports CPU-portable degradation"
+  }
+]

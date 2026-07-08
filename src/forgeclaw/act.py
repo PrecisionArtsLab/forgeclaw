@@ -8,6 +8,7 @@ import os
 import shlex
 import tempfile
 import time
+import hashlib
 from datetime import datetime, timezone
 from typing import Any, Optional, Tuple
 import requests
@@ -18,6 +19,18 @@ from .mcp_bridge import dispatch_tool as _dispatch_mcp_tool
 from .state import ActionKind
 from .surface import NATIVE, VM_GUEST, resolve_surface_contract
 from .web_agent import run_web_agent_task
+
+
+_CURSOR_MOVING_ACTIONS = {
+    ActionKind.CLICK,
+    ActionKind.DOUBLE_CLICK,
+    ActionKind.RIGHT_CLICK,
+    ActionKind.FIND_AND_CLICK,
+    ActionKind.HOVER,
+    ActionKind.SCROLL,
+    ActionKind.SCROLL_TO_ELEMENT,
+    ActionKind.SELECT,
+}
 
 # Set DPI awareness once at import time so all coordinate calculations are
 # in physical pixels on high-DPI / scaled displays.
@@ -62,6 +75,65 @@ def _get_cursor_pos() -> Optional[Tuple[int, int]]:
     except Exception:
         pass
     return None
+
+
+def _file_sha256(path: Optional[str]) -> str:
+    if not path:
+        return ""
+    try:
+        with open(path, "rb") as fh:
+            return hashlib.sha256(fh.read()).hexdigest()
+    except Exception:
+        return ""
+
+
+def _target_evidence(plan: StepPlan) -> dict[str, Any]:
+    return {
+        "target_key": plan.target_key,
+        "target_coords": plan.target_coords,
+        "target_window": plan.target_window,
+        "scan_region": plan.scan_region,
+        "url": plan.url,
+        "command_present": bool(plan.command),
+        "value_present": bool(plan.value),
+        "paste_content_present": bool(plan.paste_content),
+        "web_task_present": bool(plan.web_task),
+    }
+
+
+def _attach_action_proof(
+    rec: ActRecord,
+    plan: StepPlan,
+    *,
+    surface: dict[str, Any],
+    cursor_before: Optional[Tuple[int, int]] = None,
+    cursor_after: Optional[Tuple[int, int]] = None,
+) -> ActRecord:
+    before_hash = _file_sha256(rec.screenshot_before)
+    after_hash = _file_sha256(rec.screenshot_after)
+    rec.action_proof = {
+        "schema_version": 1,
+        "action": plan.action.value if plan.action else None,
+        "surface": surface,
+        "target": _target_evidence(plan),
+        "screenshot_before": rec.screenshot_before,
+        "screenshot_after": rec.screenshot_after,
+        "screenshot_before_sha256": before_hash,
+        "screenshot_after_sha256": after_hash,
+        "before_after_match_state": (
+            "changed" if before_hash and after_hash and before_hash != after_hash
+            else "same" if before_hash and after_hash
+            else "unproven"
+        ),
+        "cursor_before": {"x": cursor_before[0], "y": cursor_before[1]} if cursor_before else None,
+        "cursor_after": {"x": cursor_after[0], "y": cursor_after[1]} if cursor_after else rec.actual_cursor_pos,
+        "cursor_readback_available": bool(cursor_after or rec.actual_cursor_pos),
+        "success": bool(rec.success),
+        "failure_class": rec.error_class or "",
+        "error": rec.error or "",
+    }
+    rec.raw_result.setdefault("action_proof", rec.action_proof)
+    return rec
 
 
 def _ctypes_click(x: int, y: int, double: bool = False, right: bool = False) -> None:
@@ -604,39 +676,41 @@ def act(plan: StepPlan, execution_surface: str = "vm_guest") -> ActRecord:
     """Execute one StepPlan and return an ActRecord."""
     surface_contract = resolve_surface_contract(execution_surface)
     surface = surface_contract.surface
+    surface_payload = surface_contract.to_dict()
     rec = ActRecord(
         step_id=plan.step_id, session_id=plan.session_id,
         executed_utc=_iso_now(),
         action=plan.action, target_key=plan.target_key,
         target_coords=plan.target_coords, value=plan.value,
-        raw_result={"surface": surface_contract.to_dict()},
+        raw_result={"surface": surface_payload},
     )
     t0 = time.time()
     action = plan.action
+    cursor_before = _get_cursor_pos() if action in _CURSOR_MOVING_ACTIONS else None
 
     if surface_contract.failure_class:
         rec.success = False
         rec.error = surface_contract.failure_detail
         rec.error_class = surface_contract.failure_class
         rec.duration_ms = int((time.time() - t0) * 1000)
-        return rec
+        return _attach_action_proof(rec, plan, surface=surface_payload, cursor_before=cursor_before)
 
     if surface == VM_GUEST:
         try:
             rec = _vm_guest_act(plan, rec)
-            rec.raw_result.setdefault("surface", surface_contract.to_dict())
+            rec.raw_result.setdefault("surface", surface_payload)
         except Exception as exc:
             rec.success = False
             rec.error = f"vm_guest_action_error:{exc}"
         rec.duration_ms = int((time.time() - t0) * 1000)
-        return rec
+        return _attach_action_proof(rec, plan, surface=surface_payload, cursor_before=cursor_before)
 
     if surface != NATIVE:
         rec.success = False
         rec.error = "surface_unknown"
         rec.error_class = "surface_unknown"
         rec.duration_ms = int((time.time() - t0) * 1000)
-        return rec
+        return _attach_action_proof(rec, plan, surface=surface_payload, cursor_before=cursor_before)
 
     native_error_class, native_error = _native_action_guard(plan)
     if native_error_class:
@@ -644,7 +718,7 @@ def act(plan: StepPlan, execution_surface: str = "vm_guest") -> ActRecord:
         rec.error = native_error
         rec.error_class = native_error_class
         rec.duration_ms = int((time.time() - t0) * 1000)
-        return rec
+        return _attach_action_proof(rec, plan, surface=surface_payload, cursor_before=cursor_before)
 
     ss_before = _tmp_screenshot("before")
     _save_screenshot(ss_before)
@@ -727,7 +801,7 @@ def act(plan: StepPlan, execution_surface: str = "vm_guest") -> ActRecord:
             result = run_web_agent_task(plan)
             rec.success = bool(result.get("ok"))
             rec.raw_result = result
-            rec.raw_result.setdefault("surface", surface_contract.to_dict())
+            rec.raw_result.setdefault("surface", surface_payload)
             if not rec.success:
                 rec.error_class = str(result.get("error_class") or result.get("error") or "web_agent_failed")
                 rec.error = str(result.get("error") or rec.error_class)
@@ -896,12 +970,6 @@ def act(plan: StepPlan, execution_surface: str = "vm_guest") -> ActRecord:
 
     # Read back actual cursor position for every action that physically moves it.
     # Stored separately from target_coords so callers can detect drift.
-        _CURSOR_MOVING_ACTIONS = {
-            ActionKind.CLICK, ActionKind.DOUBLE_CLICK, ActionKind.RIGHT_CLICK,
-            ActionKind.FIND_AND_CLICK,
-            ActionKind.HOVER,
-            ActionKind.SCROLL, ActionKind.SCROLL_TO_ELEMENT, ActionKind.SELECT,
-        }
     if action in _CURSOR_MOVING_ACTIONS:
         pos = _get_cursor_pos()
         if pos:
@@ -913,4 +981,11 @@ def act(plan: StepPlan, execution_surface: str = "vm_guest") -> ActRecord:
     ss_after = _tmp_screenshot("after")
     _save_screenshot(ss_after)
     rec.screenshot_after = ss_after
-    return rec
+    cursor_after = _get_cursor_pos() if action in _CURSOR_MOVING_ACTIONS else None
+    return _attach_action_proof(
+        rec,
+        plan,
+        surface=surface_payload,
+        cursor_before=cursor_before,
+        cursor_after=cursor_after,
+    )

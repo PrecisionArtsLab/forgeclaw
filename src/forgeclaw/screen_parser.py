@@ -10,6 +10,7 @@ import re
 from typing import Any
 
 from .contracts import PerceiveResult
+from .vision.schema import ActionTarget, ScreenAnalysis, VisionElement
 
 _CLICKABLE_TYPES = {"button", "input", "tab", "link", "menu", "menu_item", "checkbox", "text_field"}
 _DESTRUCTIVE_LABELS = {
@@ -59,6 +60,56 @@ def destructive_risk_score(label: str, kind: str = "") -> float:
     return 0.0
 
 
+def stability_score(
+    label: str,
+    bbox: Any,
+    *,
+    previous_label: str = "",
+    previous_bbox: Any = None,
+) -> float:
+    normalized = _norm_label(label)
+    previous = _norm_label(previous_label)
+    if not normalized:
+        return 0.0
+    score = 0.55
+    if previous and previous == normalized:
+        score += 0.25
+    if _bbox_iou(_bbox_list(bbox), _bbox_list(previous_bbox)) >= 0.75:
+        score += 0.2
+    return round(max(0.0, min(1.0, score)), 4)
+
+
+def _bbox_list(raw: Any) -> list[int]:
+    if isinstance(raw, dict):
+        return [
+            int(raw.get("x") or 0),
+            int(raw.get("y") or 0),
+            int(raw.get("w") or raw.get("width") or 0),
+            int(raw.get("h") or raw.get("height") or 0),
+        ]
+    if isinstance(raw, (list, tuple)) and len(raw) >= 4:
+        try:
+            return [int(raw[0]), int(raw[1]), int(raw[2]), int(raw[3])]
+        except Exception:
+            return [0, 0, 0, 0]
+    return [0, 0, 0, 0]
+
+
+def _bbox_iou(a: list[int], b: list[int]) -> float:
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    if aw <= 0 or ah <= 0 or bw <= 0 or bh <= 0:
+        return 0.0
+    ax2, ay2 = ax + aw, ay + ah
+    bx2, by2 = bx + bw, by + bh
+    ix1, iy1 = max(ax, bx), max(ay, by)
+    ix2, iy2 = min(ax2, bx2), min(ay2, by2)
+    iw, ih = max(0, ix2 - ix1), max(0, iy2 - iy1)
+    inter = iw * ih
+    union = (aw * ah) + (bw * bh) - inter
+    return inter / union if union else 0.0
+
+
 def parse_perceive_result(perceive_result: PerceiveResult) -> dict[str, Any]:
     state_keys = dict(getattr(perceive_result, "state_keys", {}) or {})
     source = str(getattr(getattr(perceive_result, "adapter_used", ""), "value", getattr(perceive_result, "adapter_used", "")) or "")
@@ -80,6 +131,8 @@ def parse_perceive_result(perceive_result: PerceiveResult) -> dict[str, Any]:
                 "source": source or str((getattr(el, "extra", {}) or {}).get("source_model") or ""),
                 "clickable_score": round(clickable_score(kind, confidence, label), 4),
                 "destructive_risk_score": round(destructive_risk_score(label, kind), 4),
+                "stability_score": round(stability_score(label, bounds), 4),
+                "before_after_match_state": "unproven",
             }
         )
     elements.sort(key=lambda row: (row["clickable_score"], row["confidence"]), reverse=True)
@@ -93,3 +146,77 @@ def parse_perceive_result(perceive_result: PerceiveResult) -> dict[str, Any]:
         "element_count": len(elements),
     }
 
+
+def parse_screen_analysis(analysis: ScreenAnalysis, previous: ScreenAnalysis | None = None) -> dict[str, Any]:
+    previous_by_label = {
+        _norm_label(item.label): item
+        for item in list(getattr(previous, "elements", []) or [])
+        if _norm_label(item.label)
+    }
+    elements = []
+    for idx, el in enumerate(list(getattr(analysis, "elements", []) or [])):
+        label = str(getattr(el, "label", "") or "").strip()
+        kind = str(getattr(el, "type", "") or "").strip().lower()
+        confidence = _safe_float(getattr(el, "confidence", 0.0))
+        prior = previous_by_label.get(_norm_label(label))
+        stable = stability_score(label, getattr(el, "bbox", None), previous_label=getattr(prior, "label", ""), previous_bbox=getattr(prior, "bbox", None))
+        elements.append(
+            {
+                "key": f"vision_{idx}",
+                "role": str((getattr(el, "extra", {}) or {}).get("role") or kind),
+                "type": kind,
+                "label": label,
+                "bbox": _bbox_list(getattr(el, "bbox", None)),
+                "confidence": round(confidence, 4),
+                "source": str(getattr(el, "source_model", "") or getattr(analysis, "source_pipeline", "") or ""),
+                "clickable_score": round(clickable_score(kind, confidence, label), 4),
+                "destructive_risk_score": round(destructive_risk_score(label, kind), 4),
+                "stability_score": stable,
+                "before_after_match_state": "matched" if prior else "new",
+            }
+        )
+    elements.sort(key=lambda row: (row["clickable_score"], row["stability_score"], row["confidence"]), reverse=True)
+    return {
+        "ok": bool(getattr(analysis, "ok", False)),
+        "source_pipeline": str(getattr(analysis, "source_pipeline", "") or "unknown"),
+        "screen_summary": str(getattr(analysis, "screen_summary", "") or "").strip(),
+        "elements": elements,
+        "element_count": len(elements),
+        "fallback_used": bool(getattr(analysis, "fallback_used", False)),
+        "runtime_meta": dict(getattr(analysis, "runtime_meta", {}) or {}),
+    }
+
+
+def layout_blocks_to_screen_analysis(
+    blocks: list[dict[str, Any]],
+    *,
+    source: str = "layout_adapter",
+    summary: str = "",
+) -> ScreenAnalysis:
+    elements: list[VisionElement] = []
+    targets: list[ActionTarget] = []
+    for idx, block in enumerate(blocks or []):
+        label = str(block.get("label") or block.get("text") or "").strip()
+        kind = str(block.get("type") or block.get("role") or "text").strip().lower()
+        confidence = _safe_float(block.get("confidence"), 0.65)
+        bbox = _bbox_list(block.get("bbox") or block.get("bounds"))
+        element = VisionElement(
+            type=kind,
+            label=label,
+            bbox=bbox,
+            confidence=confidence,
+            source_model=source,
+            extra={"role": str(block.get("role") or kind), "adapter_index": idx},
+        )
+        elements.append(element)
+        if clickable_score(kind, confidence, label) >= 0.65:
+            targets.append(ActionTarget(intent="", element_label=label, bbox=bbox, confidence=confidence))
+    return ScreenAnalysis(
+        elements=elements,
+        screen_summary=summary or "Layout adapter produced normalized elements.",
+        recommended_action_targets=targets,
+        source_pipeline=source,
+        fallback_used=False,
+        inference_ms=0,
+        ok=bool(elements),
+    )

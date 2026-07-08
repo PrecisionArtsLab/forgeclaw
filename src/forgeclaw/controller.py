@@ -207,6 +207,11 @@ class ForgeClawController:
                 scan_region=payload.get("scan_region") if isinstance(payload.get("scan_region"), dict) else None,
                 mcp_tool=str(payload.get("mcp_tool") or "").strip() or None,
                 mcp_payload=payload.get("mcp_payload") if isinstance(payload.get("mcp_payload"), dict) else None,
+                web_task=str(payload.get("web_task") or "").strip() or None,
+                success_criteria=str(payload.get("success_criteria") or "").strip() or None,
+                allowed_hosts=self._list_str(payload.get("allowed_hosts")) or None,
+                requires_login=bool(payload.get("requires_login")),
+                artifact_policy=payload.get("artifact_policy") if isinstance(payload.get("artifact_policy"), dict) else None,
             )
         else:
             perceive_path = layout.step_perceive(step.index)
@@ -259,6 +264,7 @@ class ForgeClawController:
                 command=plan.command,
                 menu_path=plan.menu_path,
                 paste_content=plan.paste_content,
+                web_task=plan.web_task,
             )
         except PolicyViolation as exc:
             rec = ActRecord(
@@ -563,6 +569,21 @@ class ForgeClawController:
             duration_ms=int((time.time() - t0) * 1000),
             raw_result={"contract_only": True},
         )
+        rec.action_proof = {
+            "schema_version": 1,
+            "action": plan.action.value if plan.action else None,
+            "surface": {"surface": "contract_only", "risk_level": "none"},
+            "target": {
+                "target_key": plan.target_key,
+                "target_coords": plan.target_coords,
+                "url": plan.url,
+                "web_task_present": bool(plan.web_task),
+            },
+            "success": bool(rec.success),
+            "failure_class": rec.error_class or "",
+            "before_after_match_state": "unproven",
+        }
+        rec.raw_result["action_proof"] = rec.action_proof
         return rec
 
     @staticmethod

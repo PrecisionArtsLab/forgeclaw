@@ -7,8 +7,14 @@ and E2E benchmarking (FC7).
 """
 
 from .hardware import HardwareSnapshot, detect_hardware_snapshot
+from .replay import ReplayAnchor, ReplayPlan, ReplayStep, load_replay_plan, run_replay_plan
 
 __all__ = [
     "HardwareSnapshot",
+    "ReplayAnchor",
+    "ReplayPlan",
+    "ReplayStep",
     "detect_hardware_snapshot",
+    "load_replay_plan",
+    "run_replay_plan",
 ]

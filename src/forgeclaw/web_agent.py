@@ -87,6 +87,19 @@ def _criteria_met(payload: dict[str, Any], success_criteria: str) -> bool:
     return criteria in haystack
 
 
+def _criteria_verdict(payload: dict[str, Any], success_criteria: str) -> dict[str, Any]:
+    criteria = str(success_criteria or "").strip()
+    if not criteria:
+        return {"checked": False, "met": bool(payload.get("ok")), "criteria": "", "reason": "no_success_criteria"}
+    met = _criteria_met(payload, criteria)
+    return {
+        "checked": True,
+        "met": bool(met),
+        "criteria": criteria,
+        "reason": "matched_evidence" if met else "criteria_not_found_in_url_title_summary_or_dom",
+    }
+
+
 def _allowed_domains_for_browser_use(url: str, allowed_hosts: list[str] | None = None) -> list[str]:
     hosts = sorted(_allowed_hosts_from_env().union(str(item or "").strip().lower() for item in (allowed_hosts or []) if str(item or "").strip()))
     parsed = urlparse(str(url or "").strip())
@@ -309,10 +322,14 @@ async def _run_browser_use_beta(plan: StepPlan, run_dir: Path, max_steps: int) -
         "blockers": [],
     }
     if plan.success_criteria:
-        payload["ok"] = _criteria_met(payload, plan.success_criteria)
+        verdict = _criteria_verdict(payload, plan.success_criteria)
+        payload["success_criteria_verdict"] = verdict
+        payload["ok"] = bool(verdict["met"])
         if not payload["ok"]:
             payload["blockers"] = [{"reason": "verification_failed", "criteria": plan.success_criteria}]
             payload["error_class"] = "verification_failed"
+    else:
+        payload["success_criteria_verdict"] = _criteria_verdict(payload, "")
     _write_json(run_dir / "browser_use_history.json", {"final_result": final_result, "action_history": action_history, "llm_config": _public_llm_config(llm_config)})
     return payload
 
@@ -365,10 +382,14 @@ def _playwright_page_probe(plan: StepPlan, run_dir: Path, max_steps: int) -> dic
         "blockers": [],
     }
     if plan.success_criteria:
-        result["ok"] = _criteria_met(result, plan.success_criteria)
+        verdict = _criteria_verdict(result, plan.success_criteria)
+        result["success_criteria_verdict"] = verdict
+        result["ok"] = bool(verdict["met"])
         if not result["ok"]:
             result["blockers"] = [{"reason": "verification_failed", "criteria": plan.success_criteria}]
             result["error_class"] = "verification_failed"
+    else:
+        result["success_criteria_verdict"] = _criteria_verdict(result, "")
     return result
 
 
@@ -457,5 +478,11 @@ def run_web_agent_task(plan: StepPlan, *, artifact_root: str | Path | None = Non
         "completed_utc": _utc_now(),
         "artifact_dir": str(run_dir),
     }
+    payload.setdefault("success_criteria_verdict", _criteria_verdict(payload, str(plan.success_criteria or "")))
+    payload.setdefault("screenshots", [])
+    payload.setdefault("dom_evidence", {})
+    payload.setdefault("action_history", [])
+    payload.setdefault("console_errors", [])
+    payload.setdefault("blockers", [])
     _write_json(run_dir / "status.json", payload)
     return payload

@@ -1,12 +1,11 @@
 # ForgeClaw
 
-ForgeClaw is a bounded visual automation bridge for supervised agent workflows.
-It gives an agent a controlled way to observe a screen, plan a single action,
-act, verify the result, and write evidence for human review.
+ForgeClaw is a supervised visual automation runtime for bounded browser and
+desktop workflows. It gives an agent a bounded way to observe a screen, plan a
+single action, act, verify the result, and write evidence for human review.
 
-ForgeClaw supports native desktop, VM guest, and contract-only execution
-surfaces. The package is designed for supervised automation rather than blind
-background control.
+ForgeClaw can also operate on a native desktop when explicitly enabled, but
+native mode is elevated risk and is disabled by default.
 
 Suggested first release: `v0.1.0-alpha`.
 
@@ -14,7 +13,7 @@ Suggested first release: `v0.1.0-alpha`.
 
 ForgeClaw helps agents work inside controlled visual environments:
 
-- observe native desktop or VM guest state
+- observe a VM desktop or approved native desktop window
 - capture screenshots and OCR-visible text
 - run one bounded browser, IDE, keyboard, mouse, or command action
 - verify the result against expected state
@@ -24,19 +23,35 @@ ForgeClaw helps agents work inside controlled visual environments:
 ForgeClaw is not a fully autonomous production-control system. It is designed
 for supervised automation, smoke tests, visual workflows, and agent research.
 
+## Competitive Capability Lanes
+
+ForgeClaw uses stronger executors and parsers as optional lanes while keeping
+ForgeClaw in charge of policy, artifacts, and verification:
+
+- deterministic Playwright for simple browser evidence and local page checks
+- optional browser-use for ambiguous multi-step browser workflows
+- Qwen/Paddle/OCR97-style screen parsing normalized into one element map
+- bounded record/replay workflows that validate anchors before every action
+- public capability benchmarks that produce `capability_score.json` and `CAPABILITY.md`
+
+These lanes are optional. The base package remains lightweight and must still
+degrade to CPU/OCR-only behavior when GPU, browser, or model dependencies are
+not installed.
+
 ## Safety Model
 
-ForgeClaw uses explicit execution surfaces and fails closed when it cannot
-prove the target surface.
+ForgeClaw uses explicit execution surfaces and fails closed when it cannot prove
+where it is operating.
 
-Safety boundaries:
+Default behavior:
 
-- unknown surfaces are blocked
-- native desktop control is elevated risk and requires explicit approval
-- contract-only mode is available for no-mutation tests and demos
-- every run should produce enough evidence for review
+- `surface=vm_guest`
+- `guest_only=true`
+- `host_input=false`
+- native desktop control blocked
+- unknown surface blocked
 
-ForgeClaw does not assume that visual inference is perfect.
+ForgeClaw fails closed when it cannot prove the execution surface.
 
 ## Execution Surfaces
 
@@ -44,8 +59,8 @@ ForgeClaw uses explicit execution surfaces:
 
 | Surface | Meaning | Default Risk |
 | --- | --- | --- |
-| `native` | host desktop input path | elevated |
 | `vm_guest` | controlled VM guest input path | controlled |
+| `native` | host desktop input path | elevated |
 | `contract_only` | no-mutating dry run/test mode | none |
 | `unknown` | untrusted or unrecognized surface | blocked |
 
@@ -53,7 +68,7 @@ Every run should write the active surface into its metadata and report.
 
 ## Native Desktop Mode
 
-Native desktop mode exists for workflows that need the real host environment:
+Native desktop mode exists for workflows that cannot practically run in a VM:
 
 - testing installed desktop applications
 - validating OS-specific workflows
@@ -93,16 +108,6 @@ Native mode runtime proof:
 }
 ```
 
-## VM Guest Mode
-
-VM guest mode is useful when you want isolation between the automation target
-and the host machine:
-
-- browser automation inside a controlled guest
-- app walkthroughs that should not touch the host desktop
-- visual testing against a disposable environment
-- recovery flows where guest transport can be reset independently
-
 ## Quick Start
 
 Install test dependencies in your environment, then run the focused safety
@@ -130,16 +135,21 @@ Run the public-release audit:
 py -3 tools\forgeclaw_public_release_audit.py
 ```
 
+Run the public capability benchmark:
+
+```powershell
+py -3 tools\forgeclaw_capability_benchmark.py --output-dir reports\capability
+```
+
 ## Example Workflows
 
 Good public examples:
 
-- inspect a native desktop application with explicit approval
-- click a visible desktop UI element and verify the result
 - open a VM browser to a test URL
 - capture a VM screenshot
 - OCR visible text from a screenshot
-- open VS Code or another desktop tool under supervision
+- click a visible VM UI element
+- open VS Code inside a VM
 - verify that a page or prompt changed
 - classify a target-not-ready failure
 
@@ -205,7 +215,7 @@ Keep out of the public repo:
 
 ## Security Notes
 
-- Use the surface that matches the job and risk level.
+- Use a VM or disposable environment by default.
 - Do not store credentials in the repo.
 - Do not enter credentials through automation.
 - Capture evidence before acting.
@@ -220,7 +230,8 @@ Keep out of the public repo:
 - Some VM transports require a compatible control service.
 - Visual targeting can be wrong and must be verified.
 - OCR can miss or misread text.
-- Some modules still carry compatibility paths for older internal integrations.
+- The current source still lives inside a larger internal repo and needs a final
+  extraction pass before publishing as a clean standalone GitHub repository.
 
 ## Relationship To Precision Arts Lab
 

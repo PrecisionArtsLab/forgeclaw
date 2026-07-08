@@ -285,6 +285,7 @@ class ActRecord:
 
     screenshot_before: Optional[str] = None
     screenshot_after:  Optional[str] = None
+    action_proof: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)

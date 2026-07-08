@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "forgeclaw"
 version = "0.1.0a0"
-description = "Bounded visual automation bridge for supervised agent workflows across desktop and VM surfaces."
+description = "Supervised visual automation runtime for bounded browser and desktop workflows."
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{ name = "Precision Arts Lab" }]
@@ -14,6 +14,10 @@ dependencies = ["requests>=2.31"]
 
 [project.optional-dependencies]
 vision = ["Pillow>=10", "mss>=9", "pytesseract>=0.3"]
+browser = ["playwright>=1.45"]
+web-agent = ["browser-use"]
+ocr = ["pytesseract>=0.3"]
+layout = ["paddleocr", "surya-ocr"]
 test = ["pytest>=8"]
 
 [tool.setuptools]

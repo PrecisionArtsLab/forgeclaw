@@ -3,6 +3,9 @@ __pycache__/
 .venv/
 artifacts/
 reports/
+build/
+tmp/
+*.egg-info/
 *.log
 *.tmp
 .env
