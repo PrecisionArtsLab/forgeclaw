@@ -1,7 +1,7 @@
-"""Subprocess worker for ForgeClaw browser-use execution.
+"""Subprocess worker for ForgeClaw optional exploratory web execution.
 
 This file intentionally avoids importing Aegis modules so it can run in a
-small dedicated venv that only contains browser-use and its dependencies.
+small dedicated venv that only contains the executor and its dependencies.
 """
 from __future__ import annotations
 

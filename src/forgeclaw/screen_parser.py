@@ -1,8 +1,8 @@
 """Screen parsing helpers for ForgeClaw visual runs.
 
-This is an internal OmniParser-style normalization layer. It does not depend on
-OmniParser weights; it enriches existing Qwen/OCR/UI elements so planner and
-reports can reason over stable clickable and destructive-risk scores.
+This normalization layer enriches existing OCR, layout, and UI elements so the
+planner and reports can reason over stable clickable and destructive-risk
+scores.
 """
 from __future__ import annotations
 

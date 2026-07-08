@@ -1,8 +1,8 @@
-"""Optional governed web-agent executor for ForgeClaw.
+"""Optional governed web-task executor for ForgeClaw.
 
 ForgeClaw owns policy and evidence. This module executes a bounded web task
-through deterministic Playwright first, and through browser-use only when the
-feature flag and dependency are both present.
+through deterministic browser control first, and through an optional
+exploratory executor only when the feature flag and dependency are present.
 """
 from __future__ import annotations
 
@@ -190,9 +190,9 @@ def _build_browser_use_llm(chat_cls: Any, config: dict[str, Any]) -> Any:
     try:
         return chat_cls(**kwargs)
     except TypeError:
-        # Older browser-use builds accepted only model. Keep the local config in
-        # the artifact even if this fallback is used so the operator can see why
-        # a local endpoint may not have been honored by that installed version.
+        # Older optional-executor builds accepted only model. Keep the local
+        # config in the artifact even if this fallback is used so the operator
+        # can see why a local endpoint may not have been honored.
         return chat_cls(model=kwargs["model"])
 
 

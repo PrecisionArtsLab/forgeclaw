@@ -42,12 +42,12 @@ class PerceptionAdapter(Enum):
     NONE         = "none"
     OCR          = "ocr"           # Full-screen Tesseract OCR (legacy fallback)
     REGIONAL_OCR = "regional_ocr"  # Bounded-region Tesseract OCR
-    VLM          = "vlm"           # Qwen2.5-VL primary pipeline
+    VLM          = "vlm"           # Primary vision-language pipeline
     UIA          = "uia"           # Windows UI Automation (pywinauto)
     DOM          = "dom"           # Playwright / CDP DOM snapshot
-    COMBINED     = "combined"      # PaddleOCR + MiniCPM-V fusion pipeline
-    QWEN_VL      = "qwen_vl"       # Qwen2.5-VL (explicit)
-    PADDLE_MINICPM = "paddle_minicpm"  # PaddleOCR + MiniCPM-V (explicit)
+    COMBINED     = "combined"      # OCR + semantic fusion pipeline
+    QWEN_VL      = "qwen_vl"       # Explicit vision-language pipeline
+    PADDLE_MINICPM = "paddle_minicpm"  # Explicit OCR + semantic pipeline
 
 
 # ---------------------------------------------------------------------------

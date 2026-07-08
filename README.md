@@ -29,8 +29,8 @@ ForgeClaw uses stronger executors and parsers as optional lanes while keeping
 ForgeClaw in charge of policy, artifacts, and verification:
 
 - deterministic Playwright for simple browser evidence and local page checks
-- optional browser-use for ambiguous multi-step browser workflows
-- Qwen/Paddle/OCR97-style screen parsing normalized into one element map
+- optional exploratory web execution for ambiguous multi-step browser workflows
+- normalized screen parsing that merges OCR, layout, and semantic signals into one element map
 - bounded record/replay workflows that validate anchors before every action
 - public capability benchmarks that produce `capability_score.json` and `CAPABILITY.md`
 
@@ -230,8 +230,7 @@ Keep out of the public repo:
 - Some VM transports require a compatible control service.
 - Visual targeting can be wrong and must be verified.
 - OCR can miss or misread text.
-- The current source still lives inside a larger internal repo and needs a final
-  extraction pass before publishing as a clean standalone GitHub repository.
+- Optional browser and vision dependencies are not required for the base package.
 
 ## Relationship To Precision Arts Lab
 
