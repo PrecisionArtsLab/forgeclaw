@@ -7,7 +7,7 @@ single action, act, verify the result, and write evidence for human review.
 ForgeClaw can also operate on a native desktop when explicitly enabled, but
 native mode is elevated risk and is disabled by default.
 
-Suggested first release: `v0.1.0-alpha`.
+Current public label: `v0.1.0-alpha.2`.
 
 ## What It Does
 
