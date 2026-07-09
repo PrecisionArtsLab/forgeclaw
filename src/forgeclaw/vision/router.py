@@ -193,6 +193,8 @@ class VisionRouter:
         with self._lock:
             cfg = VisionConfig.from_dict(self._cfg.to_dict())
         cfg.apply_hardware_autotune(force_refresh=force_refresh)
+        if cfg.primary == "ocr97":
+            return self._run_ocr97_preflight(cfg, force_refresh=force_refresh)
 
         profile = str(getattr(cfg, "runtime_profile", "balanced") or "balanced")
         if not bool(getattr(cfg, "preflight_enabled", True)):
@@ -270,7 +272,12 @@ class VisionRouter:
         except Exception as exc:
             error = str(exc)
 
-        context_ok = context_window >= context_floor if context_window > 0 else False
+        # Some Ollama model builds, especially remote/tunneled vision models, do
+        # not expose context length through /api/show even when the model is
+        # otherwise available and healthy. Treat unknown context as a warning so
+        # ForgeClaw does not abandon the stronger vision lane prematurely.
+        context_unknown = context_window <= 0
+        context_ok = True if context_unknown else context_window >= context_floor
         latency_ok = 0 < latency_ms <= latency_budget_ms
 
         ok = bool(tags_ok and model_ready and latency_ok and context_ok)
@@ -283,8 +290,8 @@ class VisionRouter:
             reasons.append("model_missing")
         if latency_ms <= 0 or not latency_ok:
             reasons.append("latency_high")
-        if context_window <= 0:
-            reasons.append("context_unknown")
+        if context_unknown:
+            reasons.append("context_unknown_allowed")
         elif not context_ok:
             reasons.append("context_below_floor")
 
@@ -314,6 +321,87 @@ class VisionRouter:
         with self._lock:
             self._preflight_cache = {"key": key, "ts": now, "result": dict(result)}
 
+        return result
+
+    def _run_ocr97_preflight(self, cfg: VisionConfig, *, force_refresh: bool = False) -> Dict[str, Any]:
+        profile = str(getattr(cfg, "runtime_profile", "balanced") or "balanced")
+        if not bool(getattr(cfg, "preflight_enabled", True)):
+            return {
+                "ok": True,
+                "enabled": False,
+                "cached": False,
+                "profile": profile,
+                "primary": "ocr97",
+                "backend_url": "",
+                "required_model": "ocr97",
+                "tags_ok": True,
+                "model_ready": True,
+                "available_model_count": 1,
+                "latency_ms": 0,
+                "latency_budget_ms": 0,
+                "latency_ok": True,
+                "context_window": 0,
+                "context_floor": 0,
+                "context_ok": True,
+                "degrade_recommended": False,
+                "reason": "preflight_disabled",
+                "error": "",
+                "hardware": detect_hardware_snapshot(force_refresh=force_refresh).to_dict(),
+            }
+
+        key = "|".join(
+            [
+                profile,
+                "ocr97",
+                str(getattr(cfg, "force_ocr_only_mode", False)),
+            ]
+        )
+        now = time.time()
+        cached = dict(self._preflight_cache or {})
+        if (
+            not force_refresh
+            and cached
+            and str(cached.get("key") or "") == key
+            and (now - float(cached.get("ts") or 0.0)) <= 20.0
+        ):
+            result = dict(cached.get("result") or {})
+            result["cached"] = True
+            return result
+
+        error = ""
+        model_ready = False
+        try:
+            from .ocr97_pipeline import _import_ocr_dual
+
+            ocr_dual = _import_ocr_dual()
+            model_ready = callable(ocr_dual)
+        except Exception as exc:
+            error = str(exc)
+
+        result = {
+            "ok": bool(model_ready),
+            "enabled": True,
+            "cached": False,
+            "profile": profile,
+            "hardware": detect_hardware_snapshot(force_refresh=force_refresh).to_dict(),
+            "primary": "ocr97",
+            "backend_url": "",
+            "required_model": "ocr97",
+            "tags_ok": bool(model_ready),
+            "model_ready": bool(model_ready),
+            "available_model_count": 1 if model_ready else 0,
+            "latency_ms": 0,
+            "latency_budget_ms": 0,
+            "latency_ok": True,
+            "context_window": 0,
+            "context_floor": 0,
+            "context_ok": True,
+            "degrade_recommended": False,
+            "reason": "ok" if model_ready else "ocr97_import_failed",
+            "error": error,
+        }
+        with self._lock:
+            self._preflight_cache = {"key": key, "ts": now, "result": dict(result)}
         return result
 
     # ------------------------------------------------------------------

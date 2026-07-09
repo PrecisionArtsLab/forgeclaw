@@ -111,9 +111,20 @@ def run(screenshot_path: str, intent: str, cfg: VisionConfig) -> ScreenAnalysis:
     except Exception as exc:
         return ScreenAnalysis.failed(f"ocr97 import failed: {exc}", "ocr97")
     try:
-        raw = ocr_dual({"source_path": str(path)})
+        raw = ocr_dual(
+            {
+                "path": str(path),
+                "source_path": str(path),
+                "gb10_enabled": False if bool(getattr(cfg, "force_ocr_only_mode", False)) else True,
+                "use_gateway": False,
+                "consensus": False if bool(getattr(cfg, "force_ocr_only_mode", False)) else None,
+                "route_mode": "quality_first",
+            }
+        )
     except Exception as exc:
         return ScreenAnalysis.failed(f"ocr97 extraction failed: {exc}", "ocr97")
+    if not bool(raw.get("ok", False)) and not (raw.get("text") or raw.get("markdown") or raw.get("blocks")):
+        return ScreenAnalysis.failed(f"ocr97 extraction failed: {raw.get('error') or 'empty_result'}", "ocr97")
 
     elements = _blocks_to_elements(raw)
     summary = str(raw.get("text") or raw.get("markdown") or "").strip()[:4000]
@@ -127,4 +138,18 @@ def run(screenshot_path: str, intent: str, cfg: VisionConfig) -> ScreenAnalysis:
         inference_ms=inference_ms,
         ok=bool(summary or elements),
         error=None if (summary or elements) else "no text extracted",
+        runtime_meta={
+            "latency_ms": raw.get("latency_ms"),
+            "latency_breakdown": dict(raw.get("latency_breakdown") or {}),
+            "timing_meta": dict(raw.get("timing_meta") or {}),
+            "attempts": list(raw.get("attempts") or []),
+            "engine_chain": list(raw.get("engine_chain") or []),
+            "fallback_reason": str(raw.get("fallback_reason") or ""),
+            "selected_preprocess": str(raw.get("selected_preprocess") or ""),
+            "fast_accept_applied": bool((raw.get("timing_meta") or {}).get("fast_accept_applied")),
+            "fast_accept_reason": str((raw.get("timing_meta") or {}).get("fast_accept_reason") or ""),
+            "second_local_engine_skipped": bool((raw.get("timing_meta") or {}).get("second_local_engine_skipped")),
+            "quality": dict(raw.get("quality") or {}),
+            "phase2": dict(raw.get("phase2") or {}),
+        },
     )

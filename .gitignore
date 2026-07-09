@@ -5,6 +5,7 @@ artifacts/
 reports/
 build/
 tmp/
+logs/
 *.egg-info/
 *.log
 *.tmp

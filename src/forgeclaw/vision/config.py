@@ -68,6 +68,25 @@ _PROFILE_DEFS: Dict[str, Dict[str, Any]] = {
             "force_ocr_only_on_degrade": False,
         },
     },
+    "ocr_extract": {
+        "label": "OCR Extract",
+        "description": "OCR97-first text extraction profile for document-heavy screens and OCR benchmarks.",
+        "patch": {
+            "runtime_profile": "ocr_extract",
+            "primary": "ocr97",
+            "preferred_pipeline": "ocr97",
+            "fallback_enabled": True,
+            "confidence_threshold": 0.25,
+            "max_retries_before_fallback": 1,
+            "min_actionable_elements": 0,
+            "qwen_timeout": 120,
+            "minicpm_timeout": 90,
+            "preflight_enabled": True,
+            "auto_degrade_on_preflight_fail": False,
+            "force_ocr_only_on_degrade": False,
+            "force_ocr_only_mode": True,
+        },
+    },
 }
 
 
@@ -94,7 +113,7 @@ def list_profiles() -> Dict[str, Dict[str, Any]]:
 @dataclass
 class VisionConfig:
     # Pipeline selection.
-    primary: str = "qwen"  # "qwen" | "paddle_minicpm"
+    primary: str = "qwen"  # "qwen" | "paddle_minicpm" | "ocr97"
     fallback_enabled: bool = True
     hardware_profile: str = "auto"
     preferred_pipeline: str = "auto"
@@ -141,15 +160,27 @@ class VisionConfig:
 
     @property
     def fallback(self) -> str:
-        return "paddle_minicpm" if self.primary == "qwen" else "qwen"
+        if self.primary == "qwen":
+            return "paddle_minicpm"
+        if self.primary == "ocr97":
+            return "qwen"
+        return "qwen"
 
     @property
     def primary_label(self) -> str:
-        return "Qwen2.5-VL" if self.primary == "qwen" else "PaddleOCR + MiniCPM-V"
+        if self.primary == "qwen":
+            return "Qwen2.5-VL"
+        if self.primary == "ocr97":
+            return "OCR97"
+        return "PaddleOCR + MiniCPM-V"
 
     @property
     def fallback_label(self) -> str:
-        return "PaddleOCR + MiniCPM-V" if self.primary == "qwen" else "Qwen2.5-VL"
+        if self.primary == "qwen":
+            return "PaddleOCR + MiniCPM-V"
+        if self.primary == "ocr97":
+            return "Qwen2.5-VL"
+        return "Qwen2.5-VL"
 
     def swap(self) -> None:
         self.primary = self.fallback
@@ -216,7 +247,7 @@ class VisionConfig:
             self.preflight_max_latency_ms = 2500
             self.fallback_enabled = bool(snapshot.paddle_available or snapshot.qwen_candidates)
 
-        if self.preferred_pipeline in {"qwen", "paddle_minicpm"}:
+        if self.preferred_pipeline in {"qwen", "paddle_minicpm", "ocr97"}:
             self.primary = self.preferred_pipeline
         return {"applied": True, "snapshot": snapshot.to_dict()}
 

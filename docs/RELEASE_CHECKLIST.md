@@ -7,4 +7,4 @@
 - [ ] Run `py -3 examples\forgeclaw\contract_only_lifecycle_demo.py`.
 - [ ] Run `py -3 examples\forgeclaw\vm_guest_browser_plan_demo.py`.
 - [ ] Confirm no credentials, private data, browser profiles, generated screenshots, or machine-local paths are committed.
-- [ ] Tag the current public release as `v0.1.0-alpha.3`.
+- [ ] Tag the current public release as `v0.1.0-alpha.4`.
