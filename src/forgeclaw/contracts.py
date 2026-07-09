@@ -222,9 +222,17 @@ class StepPlan:
     # web_agent_task: governed browser workflow executed under ForgeClaw.
     web_task: Optional[str] = None
     success_criteria: Optional[str] = None
+    structured_success_criteria: Optional[Dict[str, Any]] = None
     allowed_hosts: Optional[List[str]] = None
     requires_login: bool = False
     artifact_policy: Optional[Dict[str, Any]] = None
+    browser_session_id: Optional[str] = None
+    resume_session: bool = False
+    persist_session: bool = False
+    workflow_id: Optional[str] = None
+    workflow_definition: Optional[Dict[str, Any]] = None
+    checkpoint_policy: Optional[Dict[str, Any]] = None
+    artifact_inputs: Optional[List[Dict[str, Any]]] = None
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)
@@ -240,10 +248,14 @@ class StepPlan:
         for key in (
             "menu_path", "url", "command", "paste_content", "target_window",
             "scan_region", "mcp_tool", "mcp_payload", "web_task",
-            "success_criteria", "allowed_hosts", "artifact_policy",
+            "success_criteria", "structured_success_criteria", "allowed_hosts",
+            "artifact_policy", "browser_session_id", "workflow_id",
+            "workflow_definition", "checkpoint_policy", "artifact_inputs",
         ):
             data.setdefault(key, None)
         data.setdefault("requires_login", False)
+        data.setdefault("resume_session", False)
+        data.setdefault("persist_session", False)
         return cls(**data)
 
     def save(self, path) -> None:

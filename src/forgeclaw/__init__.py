@@ -8,13 +8,24 @@ and E2E benchmarking (FC7).
 
 from .hardware import HardwareSnapshot, detect_hardware_snapshot
 from .replay import ReplayAnchor, ReplayPlan, ReplayStep, load_replay_plan, run_replay_plan
+from .browser_session import BrowserSession, BrowserSessionStore
+from .verification import evaluate_success_criteria, plain_english_verdict
+from .workflow import WorkflowPlan, WorkflowNode, WorkflowRun, run_workflow_plan
 
 __all__ = [
+    "BrowserSession",
+    "BrowserSessionStore",
     "HardwareSnapshot",
     "ReplayAnchor",
     "ReplayPlan",
     "ReplayStep",
+    "WorkflowNode",
+    "WorkflowPlan",
+    "WorkflowRun",
     "detect_hardware_snapshot",
+    "evaluate_success_criteria",
     "load_replay_plan",
+    "plain_english_verdict",
     "run_replay_plan",
+    "run_workflow_plan",
 ]

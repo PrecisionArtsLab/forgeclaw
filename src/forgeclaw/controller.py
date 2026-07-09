@@ -209,9 +209,17 @@ class ForgeClawController:
                 mcp_payload=payload.get("mcp_payload") if isinstance(payload.get("mcp_payload"), dict) else None,
                 web_task=str(payload.get("web_task") or "").strip() or None,
                 success_criteria=str(payload.get("success_criteria") or "").strip() or None,
+                structured_success_criteria=payload.get("structured_success_criteria") if isinstance(payload.get("structured_success_criteria"), dict) else None,
                 allowed_hosts=self._list_str(payload.get("allowed_hosts")) or None,
                 requires_login=bool(payload.get("requires_login")),
                 artifact_policy=payload.get("artifact_policy") if isinstance(payload.get("artifact_policy"), dict) else None,
+                browser_session_id=str(payload.get("browser_session_id") or "").strip() or None,
+                resume_session=bool(payload.get("resume_session")),
+                persist_session=bool(payload.get("persist_session")),
+                workflow_id=str(payload.get("workflow_id") or "").strip() or None,
+                workflow_definition=payload.get("workflow_definition") if isinstance(payload.get("workflow_definition"), dict) else None,
+                checkpoint_policy=payload.get("checkpoint_policy") if isinstance(payload.get("checkpoint_policy"), dict) else None,
+                artifact_inputs=payload.get("artifact_inputs") if isinstance(payload.get("artifact_inputs"), list) else None,
             )
         else:
             perceive_path = layout.step_perceive(step.index)
