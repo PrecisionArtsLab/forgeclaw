@@ -11,6 +11,7 @@ import time
 import hashlib
 from datetime import datetime, timezone
 from typing import Any, Optional, Tuple
+from urllib.parse import urlparse
 import requests
 
 from .auth import forgeclaw_auth_headers
@@ -501,6 +502,10 @@ def _apply_vm_transport_result(rec: ActRecord, result: dict, fallback_error: str
     rec.transport_retry_count = int(result.get("transport_retry_count") or 0)
     rec.reconnect_attempts = int(result.get("reconnect_attempts") or 0)
     rec.reconnect_ok = bool(result.get("reconnect_ok"))
+    if isinstance(rec.raw_result, dict):
+        rec.raw_result.update(result)
+    else:
+        rec.raw_result = dict(result)
     if not rec.success:
         rec.error = str(result.get("error_detail") or result.get("error") or fallback_error)
     return rec
@@ -661,9 +666,16 @@ def _vm_guest_act(plan: StepPlan, rec: ActRecord) -> ActRecord:
         if not expression:
             rec.error = "unsupported_in_vm_guest:missing_cdp_expression"
             return rec
+        cdp_payload: dict[str, Any] = {"expression": expression, "return_by_value": True}
+        target_url = str(plan.url or "").strip()
+        if target_url:
+            cdp_payload["target_url"] = target_url
+            host = str(urlparse(target_url).hostname or "").strip().lower()
+            if host:
+                cdp_payload["target_host"] = host
         result = _vm_guest_call(
             "/forgeclaw/vm/cdp/eval",
-            {"expression": expression, "return_by_value": True},
+            cdp_payload,
             timeout_s=15.0,
         )
         return _apply_vm_transport_result(rec, result, "vm_guest_cdp_eval_failed")

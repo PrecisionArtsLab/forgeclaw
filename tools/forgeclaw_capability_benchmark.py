@@ -1,7 +1,7 @@
-"""Generate a public ForgeClaw capability score.
+"""Generate a public ForgeClaw contract benchmark score.
 
 The benchmark is deterministic and dependency-light. It verifies public
-contracts and evidence shapes instead of driving a live desktop.
+contracts and evidence shapes instead of driving a live VM or desktop.
 """
 from __future__ import annotations
 
@@ -192,7 +192,7 @@ def write_report(result: dict[str, Any], output_dir: Path) -> None:
     lines.extend(
         [
             "",
-            "This score measures public ForgeClaw contract capability. It is separate from private FTP grading and does not require live account automation.",
+            "This score measures public ForgeClaw contract capability only. It is separate from the live VM capability campaign and does not require live account automation.",
             "",
         ]
     )

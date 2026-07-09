@@ -1,3 +1,4 @@
 include README.md
 include LICENSE
 recursive-include src/forgeclaw *.json
+recursive-include benchmarks *.json

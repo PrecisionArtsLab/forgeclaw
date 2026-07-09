@@ -206,3 +206,35 @@ def test_vm_guest_transport_does_not_retry_non_transient_errors(monkeypatch):
     assert rec.reconnect_attempts == 0
     assert all(not url.endswith("/forgeclaw/vm/connect") for url, _p, _h, _t in calls)
     assert len(calls) == 1
+
+
+def test_vm_guest_cdp_eval_preserves_target_url_and_value(monkeypatch):
+    calls = []
+
+    def _post(url, json=None, headers=None, timeout=0):
+        calls.append((url, dict(json or {}), headers or {}, timeout))
+        return _fake_response(
+            {
+                "ok": True,
+                "type": "string",
+                "value": '{"url":"https://example.com","title":"Example Domain","text":"Example Domain"}',
+            },
+            200,
+        )
+
+    monkeypatch.setattr("forgeclaw.act.requests.post", _post)
+    plan = StepPlan(
+        step_id="s6",
+        session_id="sid",
+        action=ActionKind.CDP_EVAL,
+        url="https://example.com",
+        value='JSON.stringify({url: location.href, title: document.title, text: document.body.innerText.slice(0, 200)})',
+    )
+    rec = act(plan, execution_surface="vm_guest")
+
+    assert rec.success is True
+    assert calls
+    assert calls[0][0].endswith("/forgeclaw/vm/cdp/eval")
+    assert calls[0][1]["target_url"] == "https://example.com"
+    assert calls[0][1]["target_host"] == "example.com"
+    assert rec.raw_result["value"] == '{"url":"https://example.com","title":"Example Domain","text":"Example Domain"}'

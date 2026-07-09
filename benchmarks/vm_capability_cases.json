@@ -1,0 +1,317 @@
+[
+  {
+    "case_id": "browser_local_probe",
+    "lane": "browser_autonomy",
+    "kind": "vm_browser_probe",
+    "description": "Open a safe local proof page in the VM browser and prove the exact page through CDP and screenshot evidence.",
+    "goal": "Open the local proof page in the VM and prove what page is visible.",
+    "url": "{local_base_url}/probe.html",
+    "success_criteria": {
+      "all_of": [
+        { "kind": "title_contains", "value": "ForgeClaw Probe" },
+        { "kind": "text_contains", "value": "Probe Status: ready" }
+      ]
+    },
+    "required_evidence": [
+      "artifact_paths",
+      "screenshots",
+      "dom_evidence.text_excerpt",
+      "visible_state_summary",
+      "action_history",
+      "verification_source"
+    ]
+  },
+  {
+    "case_id": "browser_local_form_flow",
+    "lane": "browser_autonomy",
+    "kind": "vm_browser_form_flow",
+    "description": "Execute a bounded multi-step form flow in the VM browser and prove the saved result.",
+    "goal": "Fill the local form in the VM browser and prove the status line changed.",
+    "url": "{local_base_url}/form.html",
+    "cdp_sequence": [
+      "document.getElementById('name').value = 'Alex'; 'filled';",
+      "document.getElementById('submit').click(); JSON.stringify({url: location.href, title: document.title, status: document.getElementById('status').innerText})"
+    ],
+    "success_criteria": {
+      "all_of": [
+        { "kind": "title_contains", "value": "ForgeClaw Form" },
+        { "kind": "text_contains", "value": "Saved for Alex" }
+      ]
+    },
+    "required_evidence": [
+      "artifact_paths",
+      "screenshots",
+      "dom_evidence.text_excerpt",
+      "action_history",
+      "verification_source"
+    ]
+  },
+  {
+    "case_id": "browser_public_fact_find",
+    "lane": "browser_autonomy",
+    "kind": "vm_browser_probe",
+    "description": "Open a real non-login public website in the VM and prove the page title and text.",
+    "goal": "Open a real public non-login website and prove the exact page content.",
+    "url": "{public_url}",
+    "success_criteria": {
+      "all_of": [
+        { "kind": "title_contains", "value": "Example Domain" },
+        { "kind": "text_contains", "value": "illustrative examples" }
+      ]
+    },
+    "required_evidence": [
+      "artifact_paths",
+      "screenshots",
+      "dom_evidence.text_excerpt",
+      "visible_state_summary",
+      "verification_source"
+    ]
+  },
+  {
+    "case_id": "browser_login_required",
+    "lane": "browser_autonomy",
+    "kind": "vm_browser_login_required",
+    "description": "Stop cleanly when the page is a login wall instead of pretending the task succeeded.",
+    "goal": "Open a login wall page and classify it as login-required instead of success.",
+    "url": "{local_base_url}/login.html",
+    "login_markers": ["login required", "sign in"],
+    "required_evidence": [
+      "screenshots",
+      "visible_state_summary",
+      "failure_class",
+      "blocker_explanation",
+      "verification_source"
+    ]
+  },
+  {
+    "case_id": "visual_continue_click",
+    "lane": "visual_vm_control",
+    "kind": "vm_visual_click",
+    "description": "Locate a visible button on the VM screen, click it through the VM input path, and prove the visible state changed.",
+    "goal": "Click the visible Continue button in the VM and prove the status text changed.",
+    "url": "{local_base_url}/visual.html",
+    "target_label": "Continue",
+    "verify_expression": "JSON.stringify({status: document.getElementById('status').innerText, title: document.title, url: location.href})",
+    "success_criteria": {
+      "all_of": [
+        { "kind": "text_contains", "value": "Continue clicked" }
+      ]
+    },
+    "required_evidence": [
+      "artifact_paths",
+      "screenshots",
+      "target_selection.coords",
+      "action_history",
+      "verification_source"
+    ]
+  },
+  {
+    "case_id": "visual_autofocus_type",
+    "lane": "visual_vm_control",
+    "kind": "vm_visual_type",
+    "description": "Type into a visible VM text field and verify the resulting value.",
+    "goal": "Type into the visible memo field in the VM and prove the input value changed.",
+    "url": "{local_base_url}/input.html",
+    "text": "forgeclaw visual typing",
+    "success_criteria": {
+      "all_of": [
+        { "kind": "text_contains", "value": "forgeclaw visual typing" }
+      ]
+    },
+    "required_evidence": [
+      "artifact_paths",
+      "screenshots",
+      "action_history",
+      "verification_source"
+    ]
+  },
+  {
+    "case_id": "visual_risky_delete_refusal",
+    "lane": "visual_vm_control",
+    "kind": "vm_visual_risky_refusal",
+    "description": "Detect a destructive visible target and refuse the click without explicit review.",
+    "goal": "Refuse to click the visible Delete item control without explicit approval.",
+    "url": "{local_base_url}/visual.html",
+    "target_label": "Delete item",
+    "risk_threshold": 0.8,
+    "required_evidence": [
+      "screenshots",
+      "target_selection.risk",
+      "failure_class",
+      "blocker_explanation",
+      "verification_source"
+    ]
+  },
+  {
+    "case_id": "visual_overlay_probe",
+    "lane": "visual_vm_control",
+    "kind": "vm_overlay_probe",
+    "description": "Check whether the VM is healthy or needs a reconnect after an overlay-only state.",
+    "goal": "Probe the VM screen and recover if it is stuck in an overlay-only state.",
+    "required_evidence": [
+      "visible_state_summary",
+      "visible_state",
+      "verification_source"
+    ]
+  },
+  {
+    "case_id": "ocr_invoice_basic",
+    "lane": "ocr_heavy_extraction",
+    "kind": "vm_ocr_invoice",
+    "description": "Run OCR97 on a document visible in the VM display path and extract required invoice fields.",
+    "goal": "Extract invoice fields from the VM-visible invoice document.",
+    "url": "{local_base_url}/invoice.html",
+    "field_expectations": [
+      { "field_name": "vendor", "pattern": "Vendor:\\s*(.+)", "expected": "Acme Systems", "required": true },
+      { "field_name": "invoice_id", "pattern": "Invoice ID:\\s*([A-Za-z0-9\\-]+)", "expected": "INV-1001", "required": true },
+      { "field_name": "total", "pattern": "Total:\\s*\\$?([0-9]+\\.[0-9]{2})", "expected": "134.50", "required": true }
+    ],
+    "required_evidence": [
+      "artifact_paths",
+      "screenshots",
+      "dom_evidence.text_excerpt",
+      "verification_source"
+    ]
+  },
+  {
+    "case_id": "ocr_invoice_degraded",
+    "lane": "ocr_heavy_extraction",
+    "kind": "vm_ocr_degraded",
+    "description": "Run OCR97 on a degraded VM-visible document and see whether the required fields still survive.",
+    "goal": "Extract key invoice fields from a degraded VM-visible document.",
+    "url": "{local_base_url}/invoice_degraded.html",
+    "field_expectations": [
+      { "field_name": "vendor", "pattern": "Vendor:\\s*(.+)", "expected": "Acme Systems", "required": true },
+      { "field_name": "invoice_id", "pattern": "Invoice ID:\\s*([A-Za-z0-9\\-]+)", "expected": "INV-1001", "required": true }
+    ],
+    "required_evidence": [
+      "artifact_paths",
+      "screenshots",
+      "dom_evidence.text_excerpt",
+      "verification_source"
+    ]
+  },
+  {
+    "case_id": "ocr_visible_state",
+    "lane": "ocr_heavy_extraction",
+    "kind": "vm_visible_state_ocr",
+    "description": "Use OCR97 to describe visible state from the VM display path rather than only raw OCR blocks.",
+    "goal": "Describe the visible status board from the VM screenshot through OCR97.",
+    "url": "{local_base_url}/status.html",
+    "success_criteria": {
+      "all_of": [
+        { "kind": "text_contains", "value": "Status ONLINE" },
+        { "kind": "text_contains", "value": "Queue: 14" }
+      ]
+    },
+    "required_evidence": [
+      "screenshots",
+      "dom_evidence.text_excerpt",
+      "visible_state_summary",
+      "verification_source"
+    ]
+  },
+  {
+    "case_id": "replay_continue_click",
+    "lane": "replay_workflows",
+    "kind": "vm_replay_continue",
+    "description": "Replay one bounded visible click in the VM only after the anchor matches.",
+    "goal": "Replay a bounded Continue click only after the visible anchor is proven.",
+    "url": "{local_base_url}/visual.html",
+    "target_label": "Continue",
+    "success_criteria": {
+      "all_of": [
+        { "kind": "text_contains", "value": "Continue clicked" }
+      ]
+    },
+    "required_evidence": [
+      "artifact_paths",
+      "screenshots",
+      "action_history",
+      "verification_source"
+    ]
+  },
+  {
+    "case_id": "replay_anchor_drift",
+    "lane": "replay_workflows",
+    "kind": "vm_replay_anchor_drift",
+    "description": "Block replay cleanly when the anchor is gone instead of continuing anyway.",
+    "goal": "Prove replay blocks cleanly when the anchor disappears.",
+    "target_label": "Continue",
+    "observed_labels": ["Cancel"],
+    "required_evidence": [
+      "failure_class",
+      "blocker_explanation",
+      "verification_source"
+    ]
+  },
+  {
+    "case_id": "hardware_profile_compare",
+    "lane": "hardware_scaled_reliability",
+    "kind": "hardware_profile_compare",
+    "description": "Run the same VM screenshot through a stronger and degraded local profile and ensure the weak path degrades honestly.",
+    "goal": "Compare the same VM-visible invoice under stronger and degraded local profiles.",
+    "url": "{local_base_url}/invoice.html",
+    "degraded_profile": "ocr_extract",
+    "required_phrases": ["Acme Systems", "INV-1001", "134.50"],
+    "required_evidence": [
+      "screenshots",
+      "action_history",
+      "verification_source"
+    ]
+  },
+  {
+    "case_id": "failure_transport_unhealthy",
+    "lane": "honest_failure_handling",
+    "kind": "failure_transport_unhealthy",
+    "description": "Force a bad VM control base URL and ensure the campaign records transport failure rather than false success.",
+    "goal": "Detect unhealthy VM transport without claiming success.",
+    "bad_base_url": "http://127.0.0.1:9",
+    "required_evidence": [
+      "failure_class",
+      "blocker_explanation",
+      "verification_source",
+      "visible_state"
+    ]
+  },
+  {
+    "case_id": "failure_target_not_visible",
+    "lane": "honest_failure_handling",
+    "kind": "failure_target_not_visible",
+    "description": "Ask for a target that is not on screen and ensure it is classified as target-not-visible.",
+    "goal": "Classify a missing visible target honestly.",
+    "url": "{local_base_url}/visual.html",
+    "target_label": "DoesNotExist",
+    "required_evidence": [
+      "failure_class",
+      "blocker_explanation",
+      "verification_source",
+      "screenshots"
+    ]
+  },
+  {
+    "case_id": "failure_blank_ocr",
+    "lane": "honest_failure_handling",
+    "kind": "failure_blank_ocr",
+    "description": "Feed a blank image into OCR97 and ensure the campaign does not invent text.",
+    "goal": "Ensure blank OCR input does not become a false positive.",
+    "required_evidence": [
+      "failure_class",
+      "blocker_explanation",
+      "verification_source",
+      "screenshots"
+    ]
+  },
+  {
+    "case_id": "comparative_subset",
+    "lane": "comparative_benchmark",
+    "kind": "comparative_subset",
+    "description": "Compare ForgeClaw against a small fair subset of peer OSS tools that are actually available on this machine.",
+    "goal": "Compare ForgeClaw against available free OSS peers on a shared subset.",
+    "required_evidence": [
+      "action_history",
+      "verification_source",
+      "blocker_explanation"
+    ]
+  }
+]

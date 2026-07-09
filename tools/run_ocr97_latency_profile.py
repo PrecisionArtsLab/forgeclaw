@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import statistics
 import sys
 from dataclasses import dataclass
@@ -124,6 +125,20 @@ def _make_cfg() -> VisionConfig:
     cfg.primary = "ocr97"
     cfg.preferred_pipeline = "ocr97"
     return cfg
+
+
+def _default_truth_manifest() -> str:
+    env_value = str(os.getenv("FORGECLAW_OCR97_TRUTH_MANIFEST") or "").strip()
+    if env_value:
+        return env_value
+    candidates = [
+        REPO_ROOT.parent / "ocr97" / "benchmarks" / "truth10_manifest.json",
+        Path.home() / "Documents" / "GitHub" / "ocr97" / "benchmarks" / "truth10_manifest.json",
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            return str(candidate)
+    return str(candidates[0])
 
 
 def _load_baseline_case_summaries(path_str: str) -> Dict[str, Dict[str, Any]]:
@@ -483,7 +498,7 @@ def main() -> int:
     parser.add_argument("--cold-runs", type=int, default=1)
     parser.add_argument("--warm-runs", type=int, default=2)
     parser.add_argument("--skip-suite-b", action="store_true")
-    parser.add_argument("--truth-manifest", default=r"C:\Users\blyth\Documents\GitHub\ocr97\benchmarks\truth10_manifest.json")
+    parser.add_argument("--truth-manifest", default=_default_truth_manifest())
     parser.add_argument("--truth-limit", type=int, default=3)
     parser.add_argument("--truth-variant", default="mild_degraded")
     args = parser.parse_args()
