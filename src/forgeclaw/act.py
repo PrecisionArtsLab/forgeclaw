@@ -6,12 +6,13 @@ from __future__ import annotations
 
 import os
 import shlex
+import subprocess
 import tempfile
 import time
 import hashlib
+from urllib.parse import urlparse
 from datetime import datetime, timezone
 from typing import Any, Optional, Tuple
-from urllib.parse import urlparse
 import requests
 
 from .auth import forgeclaw_auth_headers
@@ -244,6 +245,34 @@ def _vm_guest_base_url() -> str:
     ).rstrip("/")
 
 
+def _default_vm_browser_container() -> str:
+    for env_name in (
+        "FORGECLAW_VM_BROWSER_CONTAINER",
+        "AEGIS_VM_BROWSER_CONTAINER",
+        "AEGIS_VM_CONTAINER_NAME",
+        "AEGIS_VM_CONTAINER",
+    ):
+        raw = str(os.getenv(env_name) or "").strip()
+        if raw:
+            return raw
+    try:
+        proc = subprocess.run(
+            ["docker", "ps", "--format", "{{.Names}}"],
+            capture_output=True,
+            text=True,
+            timeout=4,
+            check=False,
+        )
+        if proc.returncode == 0:
+            names = {str(line or "").strip() for line in str(proc.stdout or "").splitlines() if str(line or "").strip()}
+            for candidate in ("aegis-vm", "forgeclaw-vm"):
+                if candidate in names:
+                    return candidate
+    except Exception:
+        pass
+    return "aegis-vm"
+
+
 def _env_truthy(name: str) -> bool:
     return str(os.getenv(name, "")).strip().lower() in {"1", "true", "yes", "on"}
 
@@ -301,16 +330,20 @@ def _native_action_guard(plan: StepPlan) -> tuple[str, str]:
 def _vm_guest_browser_target(url: str) -> dict[str, str]:
     lower_url = str(url or "").strip().lower()
     profile_match = str(os.getenv("FORGECLAW_VM_BROWSER_PROFILE_URL_MATCH", "") or "").strip().lower()
+    profile_cdp_port = str(os.getenv("FORGECLAW_VM_BROWSER_PROFILE_CDP_PORT", "9222") or "9222").strip() or "9222"
+    vm_cdp_port = str(os.getenv("FORGECLAW_VM_BROWSER_CDP_PORT") or os.getenv("AEGIS_VM_BROWSER_CDP_PORT") or "9222").strip() or "9222"
     if profile_match and profile_match in lower_url:
         return {
-            "container": str(os.getenv("FORGECLAW_VM_BROWSER_PROFILE_CONTAINER", "forgeclaw-vm") or "forgeclaw-vm").strip() or "forgeclaw-vm",
+            "container": str(os.getenv("FORGECLAW_VM_BROWSER_PROFILE_CONTAINER") or _default_vm_browser_container()).strip() or _default_vm_browser_container(),
             "display": str(os.getenv("FORGECLAW_VM_BROWSER_PROFILE_DISPLAY", ":1") or ":1").strip() or ":1",
             "profile_dir": str(os.getenv("FORGECLAW_VM_BROWSER_PROFILE_DIR", "/root/.config/google-chrome") or "/root/.config/google-chrome").strip() or "/root/.config/google-chrome",
+            "cdp_port": profile_cdp_port,
         }
     return {
-        "container": str(os.getenv("FORGECLAW_VM_BROWSER_CONTAINER") or os.getenv("AEGIS_VM_BROWSER_CONTAINER") or "forgeclaw-vm").strip() or "forgeclaw-vm",
+        "container": _default_vm_browser_container(),
         "display": str(os.getenv("FORGECLAW_VM_BROWSER_DISPLAY") or os.getenv("AEGIS_VM_BROWSER_DISPLAY") or ":1").strip() or ":1",
         "profile_dir": "",
+        "cdp_port": vm_cdp_port,
     }
 
 
@@ -497,15 +530,13 @@ def _vm_guest_call(
 
 
 def _apply_vm_transport_result(rec: ActRecord, result: dict, fallback_error: str) -> ActRecord:
+    if isinstance(result, dict):
+        rec.raw_result.update(result)
     rec.success = bool(result.get("ok"))
     rec.error_class = str(result.get("error_class") or "")
     rec.transport_retry_count = int(result.get("transport_retry_count") or 0)
     rec.reconnect_attempts = int(result.get("reconnect_attempts") or 0)
     rec.reconnect_ok = bool(result.get("reconnect_ok"))
-    if isinstance(rec.raw_result, dict):
-        rec.raw_result.update(result)
-    else:
-        rec.raw_result = dict(result)
     if not rec.success:
         rec.error = str(result.get("error_detail") or result.get("error") or fallback_error)
     return rec
@@ -550,18 +581,30 @@ def _vm_guest_act(plan: StepPlan, rec: ActRecord) -> ActRecord:
             return rec
         browser_target = _vm_guest_browser_target(url)
         command = str(plan.command or "").strip()
-        if not command:
-            command = _vm_guest_browser_launch_command(url)
-        result = _vm_guest_call(
-            "/forgeclaw/vm/exec",
-            {
-                "command": command,
-                "container": str(browser_target.get("container") or "aegis-vm"),
-                "display": str(browser_target.get("display") or ":1"),
-            },
-            timeout_s=20.0,
-            keyboard_heavy=False,
-        )
+        if command:
+            result = _vm_guest_call(
+                "/forgeclaw/vm/exec",
+                {
+                    "command": command,
+                    "container": str(browser_target.get("container") or "aegis-vm"),
+                    "display": str(browser_target.get("display") or ":1"),
+                },
+                timeout_s=20.0,
+                keyboard_heavy=False,
+            )
+        else:
+            result = _vm_guest_call(
+                "/forgeclaw/vm/browser/open_url",
+                {
+                    "url": url,
+                    "container": str(browser_target.get("container") or "aegis-vm"),
+                    "display": str(browser_target.get("display") or ":1"),
+                    "cdp_port": int(str(browser_target.get("cdp_port") or "9222").strip() or "9222"),
+                    "timeout_s": 20,
+                },
+                timeout_s=25.0,
+                keyboard_heavy=False,
+            )
         return _apply_vm_transport_result(rec, result, "vm_guest_browser_navigate_failed")
 
     if action == ActionKind.TYPE_SLOW:

@@ -1,7 +1,7 @@
-{
+﻿{
   "primary": "qwen",
   "fallback_enabled": true,
-  "hardware_profile": "auto",
+  "hardware_profile": "local_gpu_large",
   "preferred_pipeline": "auto",
   "runtime_profile": "balanced",
   "preflight_enabled": true,
@@ -12,24 +12,27 @@
   "force_ocr_only_on_degrade": true,
   "force_ocr_only_mode": false,
   "confidence_threshold": 0.45,
-  "max_retries_before_fallback": 2,
+  "max_retries_before_fallback": 0,
   "min_actionable_elements": 1,
   "region_first": false,
   "capture_scale": 1.0,
   "log_verbosity": "normal",
-  "qwen_model": "qwen2.5-vl:7b",
-  "qwen_timeout": 90,
-  "qwen_ollama_url": "http://127.0.0.1:11434",
-  "qwen_model_chain": [
-    "qwen2.5-vl:3b",
-    "qwen3-vl:8b"
+  "qwen_model": "qwen3-vl:32b",
+  "qwen_timeout": 25,
+  "qwen_ollama_url": "http://127.0.0.1:59017",
+  "qwen_model_chain": [],
+  "qwen_ollama_url_chain": [
+    "http://127.0.0.1:11434"
   ],
-  "qwen_ollama_url_chain": [],
   "minicpm_model": "minicpm-v:latest",
-  "minicpm_timeout": 60,
-  "minicpm_ollama_url": "http://127.0.0.1:11434",
+  "minicpm_timeout": 25,
+  "minicpm_ollama_url": "http://127.0.0.1:59017",
   "minicpm_model_chain": [],
-  "minicpm_ollama_url_chain": [],
+  "minicpm_ollama_url_chain": [
+    "http://127.0.0.1:11434"
+  ],
   "paddle_gpu": true,
   "paddle_lang": "en"
 }
+
+

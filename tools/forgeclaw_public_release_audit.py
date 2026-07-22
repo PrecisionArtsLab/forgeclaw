@@ -123,9 +123,9 @@ def audit() -> dict:
         "generated_dirs_present": _generated_dirs_present(),
         "missing_required_files": missing,
         "findings": findings,
-        "release_label": "v0.1.0-alpha.5",
+        "release_label": "v0.1.0-alpha.6",
         "next_action": (
-            "Ready for final owner review and v0.1.0-alpha.5 tag."
+            "Ready for final owner review and v0.1.0-alpha.6 tag."
             if not missing and not findings and not _generated_dirs_present()
             else "Fix findings, then rerun this audit before publishing."
         ),

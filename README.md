@@ -7,21 +7,20 @@ single action, act, verify the result, and write evidence for human review.
 ForgeClaw can also operate on a native desktop when explicitly enabled, but
 native mode is elevated risk and is disabled by default.
 
-Current public label: `v0.1.0-alpha.5`.
+Current public label: `v0.1.0-alpha.6`.
 
-Latest `alpha.5` changes:
+Latest `alpha.6` reconciliation and public-update changes:
 
-- added a live VM capability campaign that is separate from the public contract benchmark
-- added a shared VM case manifest across browser, visual, OCR, replay, hardware, failure, and comparative lanes
-- added standardized evidence packets, weighted scoring, and repair-agenda output
-- tightened VM browser proof so `cdp_eval` can target the exact requested URL/host and preserve raw VM payloads
-- kept the contract benchmark, but labeled it clearly as contract-only proof rather than live VM proof
+- merged the `vm_capability` campaign subsystem from the public `alpha.5` snapshot into the active local dev tree
+- retained local-only nightly, policy-fuzz, and loop-characterization coverage rather than collapsing back to the narrower public snapshot
+- kept the local captcha path as a human-review gate instead of restoring the older auto-solver lane
+- documented the exact local-vs-GitHub reconciliation and prepared a bounded public update revision under `docs/`
 
-Current measured live-proof behavior:
+Current measured local verification posture:
 
-- the new campaign runner writes `vm_capability_score.json`, `VM_CAPABILITY.md`, and per-case evidence artifacts
-- the smoke run passed the blank-OCR honesty lane and failed the browser lane honestly
-- the current live blocker exposed by the browser smoke is VM-side `unauthorized`, not a hidden false success
+- local test suite: `72 passed`
+- public GitHub snapshot comparison baseline: `42 passed`
+- local tree remains the active dev copy even though the old version string had lagged the public `alpha.5` label
 
 ## What It Does
 
@@ -155,44 +154,72 @@ Run the public capability benchmark:
 py -3 tools\forgeclaw_capability_benchmark.py --output-dir reports\capability
 ```
 
-Run the live VM capability campaign:
+Run the nightly edge-case harness and refresh the latest status block:
 
 ```powershell
-py -3 tools\forgeclaw_vm_capability_campaign.py --output-dir reports\vm_capability
+py -3 tools\forgeclaw_nightly_runner.py --update-readme
 ```
 
-The public contract benchmark and the live VM campaign are intentionally
-separate:
+Install the nightly scheduled task:
 
-- `forgeclaw_capability_benchmark.py` checks public contracts and evidence
-  shapes without needing a live VM.
-- `forgeclaw_vm_capability_campaign.py` attempts real VM/browser/OCR/replay
-  proof and is expected to fail honestly when the VM path or evidence is weak.
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\install_forgeclaw_nightly_task.ps1
+```
 
-## Live VM Capability Campaign
+## Nightly VM Acceptance Contract
 
-The live VM campaign is the real-world proof surface for ForgeClaw's public
-claims.
+The nightly harness treats the VM lane as a real evidence gate, not a soft
+smoke check.
 
-Its rules are stricter than the contract benchmark:
+Current VM acceptance rules:
 
 - browser navigation is not enough by itself
-- CDP proof must come back from the exact requested URL or host
-- a VM observation run cannot claim success without visible-state evidence
-- OCR/document cases must extract the required fields, not just any text
-- replay must prove anchor match before any action
-- blocked/login/transport failures must be reported honestly instead of being
-  turned into generic success
+- CDP proof must come back from the page ForgeClaw actually opened
+- the proved page host must match the requested target host
+- a VM observation run cannot claim success if the vision stack returns `ok=true`
+  but no visible-state summary, labels, or elements
+- if the primary local multimodal lane returns an empty success, the nightly
+  harness retries through fallback vision and then a last-resort OCR lane
 
-Campaign outputs:
+This was tightened after a real failure where:
 
-- `vm_capability_score.json`
-- `VM_CAPABILITY.md`
-- per-case `evidence_packet.json`
-- per-case `case_result.json`
+- the VM browser opened the correct page
+- the CDP action returned `ok=true`
+- but the result payload was not preserved into the action record
+- and the old CDP proof path could accidentally inspect the wrong browser tab
 
-If the live campaign exposes weak areas, the report emits a repair agenda
-instead of hiding the failure.
+The nightly runner now hardens that path in three ways:
+
+- VM transport payloads are preserved in `ActRecord.raw_result`
+- `/forgeclaw/vm/cdp/eval` is asked to target the exact requested URL or host,
+  not the first page target returned by CDP
+- observation falls back to OCR when the teen multimodal lane returns an empty
+  success on a valid screenshot
+
+This means a nightly `passed` VM result now specifically means:
+
+- ForgeClaw connected to the VM
+- captured a real frame
+- observed visible state through at least one non-empty vision/OCR lane
+- opened the requested browser target
+- proved browser state from the matching page through CDP
+
+<!-- FORGECLAW_NIGHTLY_STATUS:START -->
+## Latest Nightly Status
+
+- Last run: `2026-07-21 02:36 AM Central Daylight Time`
+- Overall: `failed`
+- Hardware profile: `local_gpu_large`
+- Strongest local-model lane: `skipped` via `qwen2.5-vl:7b`
+- Fallback vision lane: `passed` via `ocr97`
+- VM real-world lane: `failed`
+- Consecutive unattended acceptance: `0/3`
+- Capability benchmark: `100.0/100`
+- Contract and edge-case suite: `40 passed`, `0 failed`, `0 skipped`
+- Local report id: `forgeclaw-nightly-20260721T073503Z`
+
+Nightly artifacts are written outside the repo to the configured `FORGECLAW_NIGHTLY_ROOT`.
+<!-- FORGECLAW_NIGHTLY_STATUS:END -->
 
 ## Example Workflows
 

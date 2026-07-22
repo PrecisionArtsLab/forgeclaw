@@ -47,14 +47,14 @@ def _default_artifact_root() -> Path:
     configured = str(os.getenv("FORGECLAW_ARTIFACT_ROOT") or "").strip()
     if configured:
         return Path(configured) / "forgeclaw_web_agent"
-    return Path(__file__).resolve().parents[2] / "artifacts" / "forgeclaw_web_agent"
+    return Path.home() / ".forgeclaw" / "artifacts" / "forgeclaw_web_agent"
 
 
 def _site_memory_root() -> Path:
     configured = str(os.getenv("FORGECLAW_SITE_MEMORY_ROOT") or "").strip()
     if configured:
         return Path(configured)
-    return Path(__file__).resolve().parents[2] / "artifacts" / "forgeclaw_site_memory"
+    return Path.home() / ".forgeclaw" / "artifacts" / "forgeclaw_site_memory"
 
 
 def _host_for_url(url: str) -> str:
@@ -289,7 +289,7 @@ def _run_browser_use_external(plan: StepPlan, run_dir: Path, max_steps: int, llm
 
 
 async def _run_browser_use_beta(plan: StepPlan, run_dir: Path, max_steps: int) -> dict[str, Any]:
-    from browser_use.beta import Agent, BrowserProfile, ChatBrowserUse  # type: ignore
+    from browser_use import Agent, BrowserProfile, ChatBrowserUse, ChatOpenAI  # type: ignore
 
     llm_config = _browser_use_llm_config()
     task = str(plan.web_task or plan.value or plan.target_key or "").strip()
@@ -300,9 +300,10 @@ async def _run_browser_use_beta(plan: StepPlan, run_dir: Path, max_steps: int) -
         headless=_truthy(os.getenv("FORGECLAW_WEB_AGENT_HEADLESS", "1")),
         allowed_domains=_allowed_domains_for_browser_use(url, plan.allowed_hosts),
     )
+    chat_cls = ChatOpenAI if llm_config.get("is_local") or llm_config.get("provider") in {"openai", "openai_compatible", "ollama", "local"} else ChatBrowserUse
     agent = Agent(
         task=task,
-        llm=_build_browser_use_llm(ChatBrowserUse, llm_config),
+        llm=_build_browser_use_llm(chat_cls, llm_config),
         browser_profile=profile,
     )
     try:
@@ -486,6 +487,8 @@ def _playwright_page_probe(
     console_messages: list[dict[str, str]] = []
     screenshots: list[str] = []
     downloads: list[dict[str, Any]] = []
+    action_history: list[dict[str, Any]] = [{"action": "goto", "url": url}]
+    action_blockers: list[dict[str, Any]] = []
     with sync_playwright() as pw:
         launch_kwargs: dict[str, Any] = {"headless": True}
         if browser_session and browser_session.downloads_dir:
@@ -511,6 +514,55 @@ def _playwright_page_probe(
             page.wait_for_load_state("networkidle", timeout=5000)
         except Exception:
             pass
+        before_path = run_dir / "playwright_before.png"
+        page.screenshot(path=str(before_path), full_page=True)
+        screenshots.append(str(before_path))
+        actions = list((plan.artifact_policy or {}).get("deterministic_actions") or [])
+        for index, raw_action in enumerate(actions[:max_steps]):
+            action = dict(raw_action or {})
+            kind = str(action.get("action") or "").strip().lower()
+            selector = str(action.get("selector") or "").strip()
+            label = str(action.get("label") or action.get("text") or "").strip()
+            try:
+                locator = page.locator(selector).first if selector else None
+                healed = False
+                if (locator is None or locator.count() == 0) and label:
+                    role = str(action.get("role") or "button").strip()
+                    locator = page.get_by_role(role, name=label, exact=False).first
+                    healed = True
+                if kind == "fill":
+                    if locator is None:
+                        raise RuntimeError("selector_required")
+                    locator.fill(str(action.get("value") or ""), timeout=5000)
+                elif kind == "upload":
+                    path = Path(str(action.get("path") or "")).expanduser().resolve()
+                    if not path.exists() or not path.is_file():
+                        raise RuntimeError("upload_file_missing")
+                    if locator is None:
+                        raise RuntimeError("selector_required")
+                    locator.set_input_files(str(path), timeout=5000)
+                elif kind == "select":
+                    if locator is None:
+                        raise RuntimeError("selector_required")
+                    locator.select_option(str(action.get("value") or ""), timeout=5000)
+                elif kind == "check":
+                    if locator is None:
+                        raise RuntimeError("selector_required")
+                    locator.set_checked(bool(action.get("value", True)), timeout=5000)
+                elif kind == "click":
+                    if locator is None:
+                        raise RuntimeError("selector_or_label_required")
+                    locator.click(timeout=5000)
+                elif kind == "wait_for_text":
+                    page.get_by_text(str(action.get("value") or label), exact=False).first.wait_for(state="visible", timeout=int(action.get("timeout_ms") or 5000))
+                else:
+                    raise RuntimeError(f"unsupported_deterministic_action:{kind}")
+                action_history.append({"index": index, "action": kind, "selector": selector, "label": label, "healed": healed, "ok": True})
+            except Exception as exc:
+                blocker = {"index": index, "action": kind, "selector": selector, "label": label, "reason": "deterministic_action_failed", "detail": str(exc)[:500]}
+                action_history.append({**blocker, "ok": False})
+                action_blockers.append(blocker)
+                break
         title = page.title()
         body_text = ""
         try:
@@ -545,16 +597,16 @@ def _playwright_page_probe(
         context.close()
         browser.close()
     result = {
-        "ok": True,
+        "ok": not action_blockers,
         "executor_profile": "playwright",
         "final_url": final_url,
         "title": title,
         "summary": (body_text or title or final_url)[:700],
-        "action_history": [{"action": "goto", "url": url}, {"action": "screenshot", "path": screenshots[-1]}],
+        "action_history": action_history + [{"action": "screenshot", "path": screenshots[-1]}],
         "screenshots": screenshots,
         "dom_evidence": {"text_excerpt": body_text[:2000], "status_code": status_code, "dom_candidates": dom_candidates[:30]},
         "console_errors": [row for row in console_messages if str(row.get("type") or "").lower() in {"error", "warning"}],
-        "blockers": [],
+        "blockers": action_blockers,
         "downloads": downloads,
     }
     _rank_targets_for_payload(

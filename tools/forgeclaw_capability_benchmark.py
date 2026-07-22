@@ -1,18 +1,20 @@
-"""Generate a public ForgeClaw contract benchmark score.
+"""Generate a public ForgeClaw capability score.
 
 The benchmark is deterministic and dependency-light. It verifies public
-contracts and evidence shapes instead of driving a live VM or desktop.
+contracts and evidence shapes instead of driving a live desktop.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_REPORT_ROOT = Path(os.getenv("FORGECLAW_REPORT_ROOT") or (Path.home() / ".forgeclaw" / "reports"))
 CASES_PATH = ROOT / "benchmarks" / "capability_cases.json"
 SRC = ROOT / "src"
 if str(SRC) not in sys.path:
@@ -192,7 +194,7 @@ def write_report(result: dict[str, Any], output_dir: Path) -> None:
     lines.extend(
         [
             "",
-            "This score measures public ForgeClaw contract capability only. It is separate from the live VM capability campaign and does not require live account automation.",
+            "This score measures public ForgeClaw contract capability. It is separate from private FTP grading and does not require live account automation.",
             "",
         ]
     )
@@ -201,7 +203,7 @@ def write_report(result: dict[str, Any], output_dir: Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run ForgeClaw public capability benchmark")
-    parser.add_argument("--output-dir", default=str(ROOT / "reports" / "capability"), help="directory for capability_score.json and CAPABILITY.md")
+    parser.add_argument("--output-dir", default=str(DEFAULT_REPORT_ROOT / "capability"), help="directory for capability_score.json and CAPABILITY.md")
     args = parser.parse_args()
     result = run_benchmark()
     write_report(result, Path(args.output_dir))
