@@ -58,7 +58,6 @@ class ClawPolicy:
             ActionKind.APP_SWITCH,
             ActionKind.TERMINAL_COMMAND,
             ActionKind.BROWSER_NAVIGATE,
-            ActionKind.CDP_EVAL,
             ActionKind.MCP_TOOL,
             ActionKind.WEB_AGENT_TASK,
             ActionKind.WAIT,
@@ -375,8 +374,6 @@ class PolicyChecker:
             self.assert_approved_window(session, target_window or "")
         if action == ActionKind.BROWSER_NAVIGATE:
             self.assert_approved_url(session, url or "")
-        if action == ActionKind.CDP_EVAL and url:
-            self.assert_approved_url(session, url)
         if action == ActionKind.TERMINAL_COMMAND:
             self.assert_terminal_bound(session)
             self.assert_approved_command(session, command or "")

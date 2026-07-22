@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import statistics
 from dataclasses import dataclass
@@ -974,7 +975,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run OCR-heavy extraction campaign")
     parser.add_argument(
         "--output-dir",
-        default=str(Path("reports") / "ocr_heavy_full_run"),
+        default=str(Path(os.getenv("FORGECLAW_REPORT_ROOT") or (Path.home() / ".forgeclaw" / "reports")) / "ocr_heavy_full_run"),
         help="Output folder for the campaign artifacts",
     )
     parser.add_argument("--timeout-baseline-ms", type=int, default=60_000)

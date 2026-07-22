@@ -461,6 +461,34 @@ class StateDiff:
 
 
 # ---------------------------------------------------------------------------
+# Per-step trace (observability)
+# ---------------------------------------------------------------------------
+
+@dataclass
+class StepTrace:
+    """One compact, human-readable record of a single step's journey.
+
+    The point of this record is diagnosis: for any step (especially a failing
+    nightly run) it answers "how far did this step get, what did it try, and
+    why did it stop" without having to reconstruct that from the raw timeline.
+    """
+    step_index:    int
+    step_id:       str
+    phase_reached: str = ""          # StepPhase value the step ended in
+    verdict:       str = ""          # StepVerdict value
+    action:        str = ""          # planned ActionKind value ("" if none)
+    target:        str = ""          # target_key / value / url the action aimed at
+    plan_source:   str = ""          # which planner produced the plan
+    act_ok:        Optional[bool] = None
+    act_error_class: str = ""        # ActRecord.error_class
+    failure_class: str = ""          # concrete failure class if the step failed
+    note:          str = ""
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+# ---------------------------------------------------------------------------
 # Event schema (timeline JSONL)
 # ---------------------------------------------------------------------------
 

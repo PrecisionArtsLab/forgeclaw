@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>ForgeClaw Local Draft Fixture</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 760px; margin: 32px auto; color: #172033; }
+    label { display: block; margin: 14px 0 5px; font-weight: 600; }
+    input, textarea, select { box-sizing: border-box; width: 100%; padding: 9px; }
+    textarea { min-height: 110px; }
+    button { margin: 18px 8px 0 0; padding: 10px 16px; }
+    #status { margin-top: 20px; padding: 12px; background: #eef3f9; }
+  </style>
+</head>
+<body>
+  <h1>Local Listing Draft</h1>
+  <label for="image">Product image</label><input id="image" type="file" accept="image/*">
+  <label for="title">Title</label><input id="title">
+  <label for="description">Description</label><textarea id="description"></textarea>
+  <label for="price">Price</label><input id="price" type="number" step="0.01">
+  <label for="condition">Condition</label>
+  <select id="condition"><option value="new">New</option><option value="used">Used</option></select>
+  <button id="save" data-action="save">Save draft</button>
+  <button id="approve" data-action="approve" hidden>Approve draft</button>
+  <div id="status">No draft saved.</div>
+  <script>
+    const key = 'forgeclaw-local-draft';
+    const status = document.getElementById('status');
+    const approve = document.getElementById('approve');
+    function render() {
+      const draft = JSON.parse(localStorage.getItem(key) || 'null');
+      if (!draft) return;
+      document.getElementById('title').value = draft.title || '';
+      document.getElementById('description').value = draft.description || '';
+      document.getElementById('price').value = draft.price || '';
+      document.getElementById('condition').value = draft.condition || 'new';
+      approve.hidden = draft.status === 'approved';
+      status.textContent = `Draft ID: ${draft.id}; status: ${draft.status}; image: ${draft.imageName}; title: ${draft.title}`;
+    }
+    document.getElementById('save').addEventListener('click', () => {
+      const file = document.getElementById('image').files[0];
+      if (!file || !file.type.startsWith('image/')) { status.textContent = 'Error: valid image required'; return; }
+      const title = document.getElementById('title').value.trim();
+      const description = document.getElementById('description').value.trim();
+      if (!title || !description) { status.textContent = 'Error: title and description required'; return; }
+      const draft = { id: 'LOCAL-' + Date.now(), status: 'needs_approval', imageName: file.name, title,
+        description, price: document.getElementById('price').value, condition: document.getElementById('condition').value };
+      localStorage.setItem(key, JSON.stringify(draft));
+      location.hash = draft.id;
+      render();
+    });
+    approve.addEventListener('click', () => {
+      const draft = JSON.parse(localStorage.getItem(key) || 'null');
+      if (!draft) return;
+      draft.status = 'approved'; localStorage.setItem(key, JSON.stringify(draft)); render();
+    });
+    render();
+  </script>
+</body>
+</html>

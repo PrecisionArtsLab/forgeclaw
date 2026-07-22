@@ -58,7 +58,7 @@ def _criteria_met(payload: dict[str, Any], success_criteria: str) -> bool:
 
 
 async def _run(payload: dict[str, Any]) -> dict[str, Any]:
-    from browser_use.beta import Agent, BrowserProfile, ChatBrowserUse  # type: ignore
+    from browser_use import Agent, BrowserProfile, ChatBrowserUse, ChatOpenAI  # type: ignore
 
     llm_config = payload.get("llm_config") if isinstance(payload.get("llm_config"), dict) else {}
     task = str(payload.get("task") or "").strip()
@@ -74,9 +74,10 @@ async def _run(payload: dict[str, Any]) -> dict[str, Any]:
         llm_kwargs["base_url"] = str(llm_config["base_url"])
     if llm_config.get("api_key"):
         llm_kwargs["api_key"] = str(llm_config["api_key"])
+    chat_cls = ChatOpenAI if llm_config.get("base_url") else ChatBrowserUse
     agent = Agent(
         task=task,
-        llm=ChatBrowserUse(**llm_kwargs),
+        llm=chat_cls(**llm_kwargs),
         browser_profile=profile,
     )
     max_steps = int(payload.get("max_steps") or 12)

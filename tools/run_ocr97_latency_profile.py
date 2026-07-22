@@ -127,20 +127,6 @@ def _make_cfg() -> VisionConfig:
     return cfg
 
 
-def _default_truth_manifest() -> str:
-    env_value = str(os.getenv("FORGECLAW_OCR97_TRUTH_MANIFEST") or "").strip()
-    if env_value:
-        return env_value
-    candidates = [
-        REPO_ROOT.parent / "ocr97" / "benchmarks" / "truth10_manifest.json",
-        Path.home() / "Documents" / "GitHub" / "ocr97" / "benchmarks" / "truth10_manifest.json",
-    ]
-    for candidate in candidates:
-        if candidate.exists():
-            return str(candidate)
-    return str(candidates[0])
-
-
 def _load_baseline_case_summaries(path_str: str) -> Dict[str, Dict[str, Any]]:
     raw = str(path_str or "").strip()
     if not raw:
@@ -492,13 +478,22 @@ def _build_report(case_summaries: List[Dict[str, Any]], aggregate: Dict[str, Any
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Profile OCR97 latency inside ForgeClaw's OCR97-first lane.")
-    parser.add_argument("--output-dir", default=str(REPO_ROOT / "reports" / f"ocr97_latency_profile_{datetime.now().strftime('%Y%m%d_%H%M%S')}"))
+    default_report_root = Path(os.getenv("FORGECLAW_REPORT_ROOT") or (Path.home() / ".forgeclaw" / "reports"))
+    parser.add_argument("--output-dir", default=str(default_report_root / f"ocr97_latency_profile_{datetime.now().strftime('%Y%m%d_%H%M%S')}"))
     parser.add_argument("--baseline-dir", default="", help="Prior profiler output directory or case_summary.json for before/after comparison.")
     parser.add_argument("--fixtures", default=",".join(DEFAULT_SUITE_A))
     parser.add_argument("--cold-runs", type=int, default=1)
     parser.add_argument("--warm-runs", type=int, default=2)
     parser.add_argument("--skip-suite-b", action="store_true")
-    parser.add_argument("--truth-manifest", default=_default_truth_manifest())
+    parser.add_argument(
+        "--truth-manifest",
+        default=str(
+            Path(
+                os.getenv("FORGECLAW_OCR97_TRUTH_MANIFEST")
+                or (REPO_ROOT / "benchmarks" / "truth10_manifest.json")
+            )
+        ),
+    )
     parser.add_argument("--truth-limit", type=int, default=3)
     parser.add_argument("--truth-variant", default="mild_degraded")
     args = parser.parse_args()
@@ -519,8 +514,18 @@ def main() -> int:
             run_root = output_dir / "suite_a" / plan.fixture_id / f"{plan.fixture_id}_warm_{idx + 1}"
             runs.append(_run_suite_a_case(plan, run_root, cfg))
 
-    if not args.skip_suite_b and not OCR97_IMPORT_ERROR and load_manifest and score_case and generate_image_fixtures:
-        manifest = load_manifest(Path(args.truth_manifest))
+    truth_manifest_path = Path(str(args.truth_manifest or "")).expanduser() if str(args.truth_manifest or "").strip() else None
+
+    if (
+        not args.skip_suite_b
+        and truth_manifest_path
+        and truth_manifest_path.exists()
+        and not OCR97_IMPORT_ERROR
+        and load_manifest
+        and score_case
+        and generate_image_fixtures
+    ):
+        manifest = load_manifest(truth_manifest_path)
         cases = [case for case in list(manifest.get("cases") or []) if isinstance(case, dict)][: max(0, int(args.truth_limit))]
         suite_b_fixture_dir = output_dir / "suite_b" / "fixtures"
         suite_b_paths = generate_image_fixtures({"cases": cases}, suite_b_fixture_dir, variant=str(args.truth_variant))

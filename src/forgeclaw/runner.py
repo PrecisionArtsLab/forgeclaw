@@ -22,7 +22,7 @@ _RUN_SUMMARY_LOG = _SESSIONS_DIR / "run_summary.jsonl"
 
 import json
 
-from .contracts import ClawEvent, StateDiff, VerifyResult, StepPlan
+from .contracts import ClawEvent, StateDiff, VerifyResult, StepPlan, StepTrace
 from .policy import ClawPolicy
 from .state import (
     ActionKind, ClawStep, StepPhase, StepVerdict,
@@ -843,15 +843,98 @@ class ForgeClawRunner:
             "recommended_next_actions": list(self.recommended_next_actions or []),
             "terminal_state": str(self.terminal_state or ("done" if self.done else "running")),
             "mcp_capabilities": dict(self.mcp_capabilities or {}),
+            "step_traces": self.step_traces(),
         }
         self._write_manifest(snapshot=snapshot)
         return snapshot
 
+    def _captcha_gate_should_halt(self, step, pr, step_id: str, idx: int) -> bool:
+        """Phase helper (extracted from _loop): if a captcha is detected, surface it
+        and halt for human review. ForgeClaw never attempts to defeat a captcha.
+
+        Returns True when the run must stop (caller breaks the loop).
+        """
+        if self.execution_surface != "vm_guest":
+            return False
+        if str((pr.state_keys or {}).get("captcha_detected") or "").lower() != "true":
+            return False
+        captcha_kind = str((pr.state_keys or {}).get("captcha_kind") or "captcha_gate")
+        captcha_provider = str((pr.state_keys or {}).get("captcha_provider") or "unknown")
+        self._emit(
+            "step_captcha_detected",
+            captcha_kind,
+            step_id=step_id,
+            captcha_kind=captcha_kind,
+            provider=captcha_provider,
+            screenshot_path=str(pr.screenshot_path or ""),
+        )
+        step.last_error = "human_review_required"
+        step.finish(StepVerdict.FAIL)
+        self.last_error_class = "human_review_required"
+        self.blocked_reason = f"captcha_gate:{captcha_kind}:{captcha_provider}"
+        self.blockers.append({"class": "human_review_required", "detail": self.blocked_reason})
+        self.phase = "blocked"
+        self.terminal_state = "blocked"
+        self._emit(
+            "session_blocked",
+            "captcha_requires_human_review",
+            step_id=step_id,
+            blocked_reason=self.blocked_reason,
+            execution_surface=self.execution_surface,
+        )
+        self._checkpoint(idx, "FAILED")
+        return True
+
+    def step_traces(self) -> list[dict[str, Any]]:
+        """Compact per-step diagnosis records derived from the finished steps.
+
+        Answers, for each step: how far it got (phase_reached), what it tried
+        (action/target), and why it stopped (verdict + failure_class). Built from
+        the ClawStep records so it never depends on the loop's internal flow.
+        """
+        traces: list[dict[str, Any]] = []
+        last_index = len(self._steps) - 1
+        for i, step in enumerate(self._steps):
+            target = step.proposed_target or (step.proposed_value or "")
+            failure_class = ""
+            if step.verdict == StepVerdict.FAIL:
+                # per-step error if present, else the session-level class for the last step
+                failure_class = str(step.last_error or "")
+                if not failure_class and i == last_index:
+                    failure_class = str(self.last_error_class or self.blocked_reason or "")
+            traces.append(
+                StepTrace(
+                    step_index=int(step.index),
+                    step_id=str(step.step_id),
+                    phase_reached=step.phase.value,
+                    verdict=step.verdict.value,
+                    action=(step.proposed_action.value if step.proposed_action else ""),
+                    target=str(target or ""),
+                    act_ok=(step.verdict == StepVerdict.PASS) if step.verdict != StepVerdict.SKIPPED else None,
+                    failure_class=failure_class,
+                    note=str(step.last_error or ""),
+                ).to_dict()
+            )
+        return traces
+
+    def _write_step_traces_artifact(self) -> None:
+        if not self._artifact_root:
+            return
+        try:
+            path = self._artifact_root / "step_traces.jsonl"
+            with path.open("w", encoding="utf-8") as fp:
+                for trace in self.step_traces():
+                    fp.write(json.dumps(trace, ensure_ascii=True) + "\n")
+        except Exception:
+            pass
+
     def _append_run_summary(self) -> None:
+        self._write_step_traces_artifact()
         summary = {
             "ts": _iso_now(),
             "run_id": self.run_id,
             "goal": self.goal,
+            "step_traces": self.step_traces(),
             "execution_surface": self.execution_surface,
             "max_steps": int(self.max_steps),
             "terminal_state": str(self.terminal_state or ""),
@@ -1202,56 +1285,9 @@ class ForgeClawRunner:
                         time.sleep(0.8)
                         continue
 
-                # CAPTCHA auto-dispatch — run before plan so solver acts first
-                if self.execution_surface == "vm_guest" and str((pr.state_keys or {}).get("captcha_detected") or "").lower() == "true":
-                    captcha_kind = str((pr.state_keys or {}).get("captcha_kind") or "captcha_gate")
-                    captcha_provider = str((pr.state_keys or {}).get("captcha_provider") or "unknown")
-                    self._emit(
-                        "step_captcha_detected",
-                        captcha_kind,
-                        step_id=step_id,
-                        kind=captcha_kind,
-                        provider=captcha_provider,
-                        screenshot_path=str(pr.screenshot_path or ""),
-                    )
-                    try:
-                        from .captcha_solver import solve_with_vlm
-                        solve_result = solve_with_vlm(
-                            str(pr.screenshot_path or ""),
-                            captcha_kind=captcha_kind,
-                            provider=captcha_provider,
-                        )
-                        self._emit(
-                            "step_captcha_solve",
-                            str(solve_result.get("instruction") or solve_result.get("error") or ""),
-                            step_id=step_id,
-                            ok=bool(solve_result.get("ok")),
-                            confidence=int(solve_result.get("confidence") or 0),
-                            captcha_type=str(solve_result.get("captcha_type") or ""),
-                            strategy="vlm",
-                        )
-                        coords = list(solve_result.get("coordinates") or [])
-                        if solve_result.get("ok") and coords:
-                            for coord in coords[:6]:
-                                if isinstance(coord, (list, tuple)) and len(coord) >= 2:
-                                    click_plan = StepPlan(
-                                        step_id=step_id,
-                                        session_id=self.run_id,
-                                        action=ActionKind.CLICK,
-                                        target_coords={"x": int(coord[0]), "y": int(coord[1])},
-                                        rationale=f"captcha_vlm:{captcha_kind}:{captcha_provider}",
-                                    )
-                                    cr = _act.act(click_plan, execution_surface=self.execution_surface)
-                                    self.transport_retry_count += int(cr.transport_retry_count or 0)
-                                    self.reconnect_attempts += int(cr.reconnect_attempts or 0)
-                                    if cr.success:
-                                        self.successful_actions += 1
-                                    time.sleep(0.35)
-                    except Exception as _captcha_exc:
-                        self._emit("step_captcha_error", str(_captcha_exc), step_id=step_id)
-                    time.sleep(0.8)
-                    self._checkpoint(idx, "ACTIVE")
-                    continue
+                # CAPTCHA gate: ForgeClaw pauses for a human rather than solving it.
+                if self._captcha_gate_should_halt(step, pr, step_id, idx):
+                    break
 
                 # FC2 Plan
                 step.phase = StepPhase.PLAN

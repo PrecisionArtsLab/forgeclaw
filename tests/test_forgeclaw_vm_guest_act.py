@@ -117,26 +117,23 @@ def test_native_surface_blocks_risky_action_without_review(monkeypatch):
     assert rec.error_class == "risky_action_requires_review"
 
 
-def test_vm_guest_browser_navigate_uses_forgeclaw_vm_exec(monkeypatch):
+def test_vm_guest_browser_navigate_uses_browser_open_url_route(monkeypatch):
     calls = []
 
     def _post(url, json=None, headers=None, timeout=0):
         calls.append((url, dict(json or {}), headers or {}, timeout))
-        return _fake_response({"ok": True, "action": "forgeclaw_vm_exec"}, 200)
+        return _fake_response({"ok": True, "action": "forgeclaw_vm_browser_open_url", "final_url": "http://example"}, 200)
 
     monkeypatch.setattr("forgeclaw.act.requests.post", _post)
     plan = StepPlan(step_id="s3", session_id="sid", action=ActionKind.BROWSER_NAVIGATE, url="http://example")
     rec = act(plan, execution_surface="vm_guest")
     assert rec.success is True
     assert calls
-    assert calls[0][0].endswith("/forgeclaw/vm/exec")
-    assert "http://example" in calls[0][1]["command"]
-    assert "pkill google-chrome-stable" in calls[0][1]["command"]
-    assert "aegis-vm-chrome --no-sandbox --disable-dev-shm-usage --no-first-run --no-default-browser-check" in calls[0][1]["command"]
-    assert "google-chrome-stable --no-sandbox --disable-dev-shm-usage --no-first-run --no-default-browser-check" not in calls[0][1]["command"]
-    assert "google-chrome --no-sandbox --disable-dev-shm-usage --no-first-run --no-default-browser-check" in calls[0][1]["command"]
-    assert "--remote-debugging-port=9222" in calls[0][1]["command"]
-    assert "--incognito" not in calls[0][1]["command"]
+    assert calls[0][0].endswith("/forgeclaw/vm/browser/open_url")
+    assert calls[0][1]["url"] == "http://example"
+    assert calls[0][1]["container"] == "aegis-vm"
+    assert calls[0][1]["display"] == ":1"
+    assert calls[0][1]["cdp_port"] == 9222
 
 
 def test_vm_guest_browser_navigate_uses_configured_profile_match(monkeypatch):
@@ -146,7 +143,7 @@ def test_vm_guest_browser_navigate_uses_configured_profile_match(monkeypatch):
 
     def _post(url, json=None, headers=None, timeout=0):
         calls.append((url, dict(json or {}), headers or {}, timeout))
-        return _fake_response({"ok": True, "action": "forgeclaw_vm_exec"}, 200)
+        return _fake_response({"ok": True, "action": "forgeclaw_vm_browser_open_url"}, 200)
 
     monkeypatch.setattr("forgeclaw.act.requests.post", _post)
     plan = StepPlan(step_id="s3-profile", session_id="sid", action=ActionKind.BROWSER_NAVIGATE, url="https://profile.example/dashboard")
@@ -154,12 +151,66 @@ def test_vm_guest_browser_navigate_uses_configured_profile_match(monkeypatch):
 
     assert rec.success is True
     assert calls
-    assert calls[0][1]["container"] == "forgeclaw-vm"
-    assert "aegis-vm-chrome --no-sandbox --disable-dev-shm-usage --no-first-run --no-default-browser-check" in calls[0][1]["command"]
-    assert "google-chrome-stable --no-sandbox --disable-dev-shm-usage --no-first-run --no-default-browser-check" not in calls[0][1]["command"]
-    assert "google-chrome --no-sandbox --disable-dev-shm-usage --no-first-run --no-default-browser-check" in calls[0][1]["command"]
-    assert "--remote-debugging-port=9222" in calls[0][1]["command"]
-    assert "/tmp/forgeclaw-profile" in calls[0][1]["command"]
+    assert calls[0][0].endswith("/forgeclaw/vm/browser/open_url")
+    assert calls[0][1]["container"] == "aegis-vm"
+    assert calls[0][1]["display"] == ":1"
+    assert calls[0][1]["cdp_port"] == 9222
+
+
+def test_vm_guest_browser_navigate_keeps_explicit_command_on_exec_route(monkeypatch):
+    calls = []
+
+    def _post(url, json=None, headers=None, timeout=0):
+        calls.append((url, dict(json or {}), headers or {}, timeout))
+        return _fake_response({"ok": True, "action": "forgeclaw_vm_exec"}, 200)
+
+    monkeypatch.setattr("forgeclaw.act.requests.post", _post)
+    plan = StepPlan(
+        step_id="s3-command",
+        session_id="sid",
+        action=ActionKind.BROWSER_NAVIGATE,
+        url="https://example.com",
+        command="echo custom-browser-command",
+    )
+    rec = act(plan, execution_surface="vm_guest")
+
+    assert rec.success is True
+    assert calls
+    assert calls[0][0].endswith("/forgeclaw/vm/exec")
+    assert calls[0][1]["command"] == "echo custom-browser-command"
+
+
+def test_vm_guest_cdp_eval_preserves_value_payload(monkeypatch):
+    calls = []
+
+    def _post(url, json=None, headers=None, timeout=0):
+        calls.append((url, dict(json or {}), headers or {}, timeout))
+        return _fake_response(
+            {
+                "ok": True,
+                "type": "string",
+                "value": '{"url":"https://example.com","title":"Example Domain","text":"Example Domain"}',
+            },
+            200,
+        )
+
+    monkeypatch.setattr("forgeclaw.act.requests.post", _post)
+    plan = StepPlan(
+        step_id="s3-cdp",
+        session_id="sid",
+        action=ActionKind.CDP_EVAL,
+        url="https://example.com",
+        value='JSON.stringify({url: location.href, title: document.title, text: document.body.innerText.slice(0,200)})',
+    )
+    rec = act(plan, execution_surface="vm_guest")
+
+    assert rec.success is True
+    assert calls
+    assert calls[0][0].endswith("/forgeclaw/vm/cdp/eval")
+    assert calls[0][1]["target_url"] == "https://example.com"
+    assert calls[0][1]["target_host"] == "example.com"
+    assert rec.raw_result["value"] == '{"url":"https://example.com","title":"Example Domain","text":"Example Domain"}'
+    assert rec.raw_result["type"] == "string"
 
 
 def test_vm_guest_transport_retries_once_on_transient_timeout_and_repairs(monkeypatch):
@@ -206,35 +257,3 @@ def test_vm_guest_transport_does_not_retry_non_transient_errors(monkeypatch):
     assert rec.reconnect_attempts == 0
     assert all(not url.endswith("/forgeclaw/vm/connect") for url, _p, _h, _t in calls)
     assert len(calls) == 1
-
-
-def test_vm_guest_cdp_eval_preserves_target_url_and_value(monkeypatch):
-    calls = []
-
-    def _post(url, json=None, headers=None, timeout=0):
-        calls.append((url, dict(json or {}), headers or {}, timeout))
-        return _fake_response(
-            {
-                "ok": True,
-                "type": "string",
-                "value": '{"url":"https://example.com","title":"Example Domain","text":"Example Domain"}',
-            },
-            200,
-        )
-
-    monkeypatch.setattr("forgeclaw.act.requests.post", _post)
-    plan = StepPlan(
-        step_id="s6",
-        session_id="sid",
-        action=ActionKind.CDP_EVAL,
-        url="https://example.com",
-        value='JSON.stringify({url: location.href, title: document.title, text: document.body.innerText.slice(0, 200)})',
-    )
-    rec = act(plan, execution_surface="vm_guest")
-
-    assert rec.success is True
-    assert calls
-    assert calls[0][0].endswith("/forgeclaw/vm/cdp/eval")
-    assert calls[0][1]["target_url"] == "https://example.com"
-    assert calls[0][1]["target_host"] == "example.com"
-    assert rec.raw_result["value"] == '{"url":"https://example.com","title":"Example Domain","text":"Example Domain"}'
